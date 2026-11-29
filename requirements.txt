@@ -1,0 +1,10 @@
+# Core (the printed-text pipeline and the page scanner). Same pins as pyproject.toml.
+torch==2.15.0
+torchvision==0.29.2
+python-doctr==1.1.0
+opencv-python==5.0.0.93
+numpy==2.5.4
+pillow==12.3.0
+scipy==1.18.1
+scikit-learn==1.9.1
+joblib==1.6.0
