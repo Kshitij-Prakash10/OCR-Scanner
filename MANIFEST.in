@@ -1,0 +1,5 @@
+include README.md MODELS_AND_DATA.md requirements*.txt
+recursive-include src/ocr_scanner/weights *
+recursive-include src/ocr_scanner/samples *
+recursive-include tests *.py
+global-exclude __pycache__ *.py[cod]

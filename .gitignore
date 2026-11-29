@@ -1,0 +1,16 @@
+# virtual environments
+.venv/
+venv/
+*-venv/
+env/
+# caches and build output
+__pycache__/
+*.py[cod]
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+.eggs/
+# local results
+*.result.json
+.DS_Store

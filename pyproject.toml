@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocr-scanner"
+version = "0.1.0"
+description = "Text from photos and scans of documents, printed and handwritten, on the CPU and offline (bundled weights)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "No licence file: see MODELS_AND_DATA.md for the code, model and dataset licence situation" }
+keywords = ["ocr", "handwriting", "document scanner", "doctr", "trocr"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+# The versions that were tested together (the original project's environment).
+dependencies = [
+    "torch==2.15.0",
+    "torchvision==0.29.2",
+    "python-doctr==1.1.0",
+    "opencv-python==5.0.0.93",
+    "numpy==2.5.4",
+    "pillow==12.3.0",
+    "scipy==1.18.1",
+    "scikit-learn==1.9.1",
+    "joblib==1.6.0",
+]
+
+[project.optional-dependencies]
+handwriting = [
+    "transformers==4.57.1",
+    "tokenizers==0.22.2",
+    "sentencepiece==0.2.3",
+    "safetensors==0.8.0",
+    "huggingface_hub==0.36.2",
+]
+server = [
+    "flask==3.1.3",
+    "waitress==3.0.2",
+]
+test = [
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+ocr-scanner = "ocr_scanner.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ocr_scanner = ["weights/MANIFEST.json", "weights/**/*", "samples/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

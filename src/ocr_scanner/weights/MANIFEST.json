@@ -1,0 +1,137 @@
+{
+ "about": "Every model file the ocr_scanner package loads; nothing is downloaded at run time. Licences and attribution: MODELS_AND_DATA.md.",
+ "copied_from": "Kshitij-Prakash10 repo-trial (Health Diary) at merge commit c849d7e, plus the two docTR release files named in 'source'",
+ "total_bytes": 235242990,
+ "files": {
+  "checkpoints/handwriting_v1/config.json": {
+   "bytes": 1459,
+   "sha256": "53bfaa8cb869d16d9b3202d34700d12e468213f78e0401a31a585ab72d71e5c8",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/generation_config.json": {
+   "bytes": 185,
+   "sha256": "82fc3fe8fead13c69b4d950c4626d6b90293bfc765449e2e70de3702c5168a72",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/model-00001-of-00003.safetensors": {
+   "bytes": 43944168,
+   "sha256": "146e09ecef66f69dac1c048928dfa17b7857e137105a8e4aaad68692c6c3eddd",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/model-00002-of-00003.safetensors": {
+   "bytes": 44986896,
+   "sha256": "8b287164dc7833a279e2561fce5abcc0b0b08ea13c240a2f1fad22bb4f6ff995",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/model-00003-of-00003.safetensors": {
+   "bytes": 34305784,
+   "sha256": "ca3275bf531d1a9f3d982625354ea72078cf88e7502d98dd6ac59205bb179b97",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/model.safetensors.index.json": {
+   "bytes": 34368,
+   "sha256": "1a1ba54f7eeee10793ffbb74455f6e55ccf3d1ca14f9d06552143383584fb3ff",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/preprocessor_config.json": {
+   "bytes": 450,
+   "sha256": "36a945a7cc645688b9ef64dabae16979cf5f7c1c448569cc306694edc0598b9b",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/sentencepiece.bpe.model": {
+   "bytes": 1356293,
+   "sha256": "6f5e2fefcf793761a76a6bfb8ad35489f9c203b25557673284b6d032f41043f4",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/source.json": {
+   "bytes": 156,
+   "sha256": "e9c56d91e3905a1f5e778c3477bf018fcd8221b84e1b797f7572c5e0bc5079e5",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/special_tokens_map.json": {
+   "bytes": 963,
+   "sha256": "66e573bfc6c3b062381e41274f7fd4143daaf01926888ffbd880c87aa6368443",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/tokenizer_config.json": {
+   "bytes": 1268,
+   "sha256": "0836517b3d82dcc162f06172e0b50bc1df3024cce7cf2d71ed009acd4d8c75ea",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/train_config.json": {
+   "bytes": 636,
+   "sha256": "a4f64fd82647f70d9470d512dfe8c5369eee9e149e397f6115fe3d43755a6a78",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/handwriting_v1/train_log.json": {
+   "bytes": 5611,
+   "sha256": "4c7b9c0995d65fa33e191a413f8cf1f7bf1a5bcca266a5f9243b204015bfae57",
+   "source": "handwriting reader: microsoft/trocr-small-handwritten fine-tuned (fp16)"
+  },
+  "checkpoints/orientation_v1/config.json": {
+   "bytes": 234,
+   "sha256": "f1927b64af9070f4fb7e7cb88d9e5dade534d64a0c08ec573f9853cd0a89154a",
+   "source": "page orientation: docTR mobilenet_v3_small_page_orientation fine-tuned"
+  },
+  "checkpoints/orientation_v1/orientation.pt": {
+   "bytes": 6219519,
+   "sha256": "774d12eb8460a2ffbc8714aa69e89fcc2dd8a850009915fddf8f0f54f1cd500a",
+   "source": "page orientation: docTR mobilenet_v3_small_page_orientation fine-tuned"
+  },
+  "checkpoints/orientation_v1/train_log.json": {
+   "bytes": 2287,
+   "sha256": "c3b0bb636250724c12f746b88510c24bb5a6407417bd48aa200cd85b1aedc476",
+   "source": "page orientation: docTR mobilenet_v3_small_page_orientation fine-tuned"
+  },
+  "checkpoints/scriptclf_v1/config.json": {
+   "bytes": 177,
+   "sha256": "241c4717ed3e95a3dcd207808c8d43555a5d64f66b0aa85c65711e05961b773c",
+   "source": "printed / handwritten routing CNN"
+  },
+  "checkpoints/scriptclf_v1/scriptclf.pt": {
+   "bytes": 325493,
+   "sha256": "3a65355a280144b3a6e45218b3bf4115a9d18bee0a8fa2e6847ae6e15a3fa5e1",
+   "source": "printed / handwritten routing CNN"
+  },
+  "checkpoints/scriptclf_v1/train_log.json": {
+   "bytes": 7045,
+   "sha256": "acb6d635c954bbd699218c0a5822452a6593412ce59c21d57e010755f36e9aa0",
+   "source": "printed / handwritten routing CNN"
+  },
+  "models/doctr/crnn_mobilenet_v3_large_pt-f5259ec2.pt": {
+   "bytes": 18240683,
+   "sha256": "f5259ec2a2f4e9b006f9b986b29a8fbe210a3d82e4f98ac64c00cbef75692da0",
+   "source": "docTR pretrained crnn_mobilenet_v3_large, unchanged, for weights='pretrained' (docTR release v0.3.1, https://github.com/mindee/doctr/releases/download/v0.3.1/crnn_mobilenet_v3_large_pt-f5259ec2.pt)"
+  },
+  "models/doctr/fast_base-688a8b34.pt": {
+   "bytes": 65814772,
+   "sha256": "688a8b3489e9f5d0290c476c6272ec3b18de3ee646c8a0dc158203b1a9c62ace",
+   "source": "text detector: docTR pretrained fast_base, unchanged (docTR release v0.8.1, https://github.com/mindee/doctr/releases/download/v0.8.1/fast_base-688a8b34.pt)"
+  },
+  "models/ocr/rec_crnn_mobilenet_v3_large_ft.pt": {
+   "bytes": 18259791,
+   "sha256": "c514a2a601fa180ee253bd00c598fde9690c8570431a2c1121aaf8ed75fa97b8",
+   "source": "printed recogniser: docTR crnn_mobilenet_v3_large fine-tuned on FUNSD + SROIE + CORD train (original project, models/ocr/; also checkpoints/printed_v1_frozen/ there)"
+  },
+  "models/scanner.joblib": {
+   "bytes": 704089,
+   "sha256": "b7727392a7377ccd91b060bb835feff2e13c16b1615cee23ed6233213cb5f9ef",
+   "source": "page scanner trained on synthetic photos only (original project, models/scanner.joblib; fallback when the fine-tuned one cannot be read)"
+  },
+  "models/scanner_metrics.json": {
+   "bytes": 14900,
+   "sha256": "43c0063447860904aac02160873a1d7d6d31da5dea016fc2c0be63ee43124f1d",
+   "source": "held-out metrics of the synthetic page scanner"
+  },
+  "models/scanner_real.joblib": {
+   "bytes": 1013594,
+   "sha256": "227f73f815ceebb1176084fd7fabd788635a6a1af3f485fab411990fee418836",
+   "source": "page scanner fine-tuned on real photos (original project, models/scanner_real.joblib)"
+  },
+  "models/scanner_real_metrics.json": {
+   "bytes": 2169,
+   "sha256": "ba2b9f293a84f39dd66381f29821f1a3d399460579028178a1a77767705e215d",
+   "source": "page scanner fine-tuned on real photos (original project, models/scanner_real.joblib)"
+  }
+ }
+}

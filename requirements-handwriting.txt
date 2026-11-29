@@ -1,0 +1,7 @@
+# The [handwriting] extra: the v2 pipeline (handwriting reader, TrOCR). Install with requirements.txt.
+-r requirements.txt
+transformers==4.57.1
+tokenizers==0.22.2
+sentencepiece==0.2.3
+safetensors==0.8.0
+huggingface_hub==0.36.2
