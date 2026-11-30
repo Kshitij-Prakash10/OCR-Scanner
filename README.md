@@ -35,7 +35,9 @@ Extras:
 | `server` | flask, waitress | `ocr-scanner serve` |
 | `test` | pytest | the tests |
 
-The versions are pinned to the set that was tested together (`requirements*.txt` hold the same pins).
+The versions are pinned to the set that was tested together (`requirements*.txt` hold the same pins;
+`pip check` reports no conflicts). They are exact on purpose. Loosening them is a separate packaging
+question, to be decided on an actual resolver failure or a tested compatibility matrix, not on guesswork.
 
 **Linux, CPU only:** on Linux, plain `pip install torch` brings the CUDA build, which adds about 4 GB of
 GPU libraries that this package never uses. To avoid them, install the CPU build of PyTorch first:
@@ -45,8 +47,9 @@ pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytor
 pip install "./OCR-Scanner[handwriting]"
 ```
 
-This needs download.pytorch.org. If that host cannot be reached, the normal install still works on the
-CPU, only larger.
+This needs download.pytorch.org. If that host cannot be reached (behind some proxies the first command
+fails with "No matching distribution found"), skip it: the normal install takes the same versions from
+PyPI and still runs on the CPU, only larger.
 
 ## Command line
 
@@ -101,7 +104,10 @@ first used.
   - `confirm_numbers`: **a person must check this line's numbers against the page, whatever its
     confidence.** It is set when the line went to the handwriting reader and one of its readings holds a
     number or dose unit. It is also set when a unit has no number of its own ("Omeprazole mg"), and when
-    digits look misread as letters next to a unit ("Metformin SOO my", "50 mcq").
+    digits look misread as letters next to a unit, apart or joined ("Metformin SOO my", "Metformin
+    SOOmy", "50 mcq", "50mcq", "11.8q/dL"). It never corrects the text or guesses the right dose; it
+    only asks for a person to check. "μg" (Greek mu) counts as "µg", and "1−2" or "1—2" count as a
+    range, as "1–2" does.
   - `has_numbers`: the text holds a number or unit. This is a quieter note, also given to printed lines.
   - `handwritten_share`: the mean probability that the line's words are handwritten.
   - `words`: indices into the top-level `words` list.
@@ -114,11 +120,27 @@ first used.
 - `preprocessing`: `quarter_turns`, `orientation_confidence`, `deskew_degrees` and `flip_check`.
 - `scanner`: whether the page-finding stage found a page and used its crop, and why (`used`, `reason`,
   `page_found`, `confidence`, `corners` in input pixels).
-- `models` and `seconds`. The CLI adds `pipeline` (`v2` or `v1`) and `image`.
+- `source`: the `width` and `height` of the source frame (see Coordinates).
+- `models` and `seconds`. The CLI adds `pipeline` (`v2` or `v1`) and `image`. With `--v1` (or without the
+  handwriting extra) the CLI fills in the same keys as v2: `confidences`, and `preprocessing` with no turn
+  and no deskew. A line that reads as empty is left out in both pipelines.
 
-**Coordinates:** boxes are in pixels of the page that was read: the input after it was turned upright
-and, with deskew, straightened. They match the input image only when `quarter_turns` and
-`deskew_degrees` are 0. With `quarter_turns` 1 or 3, the width and height are swapped.
+**Coordinates.** There are two frames:
+
+- **The working page:** the frame of `page` and of every line and word `box`. It is the page that was
+  read, after these steps:
+  - the image was turned upright (`quarter_turns`; 1 or 3 swap width and height) and, with deskew,
+    straightened (v2 only);
+  - it was reduced so that its long side is at most 2400 px;
+  - when `scanner.used` is true, it was cut out and perspective-warped to the found page.
+- **The source frame:** the frame of `source`, `scanner.corners` and each word's `source_quad`. It is the
+  image after the turn and deskew, but before the 2400 px reduction and the warp. With no turn and no
+  deskew, that is the input image.
+
+For example, a photo 3000 px long and turned on its side has `source` 3000 x 1260 (upright). Its `page`
+is 2400 x 1008, and each `source_quad` is its `box` divided by 0.8 (tests/test_end_to_end.py checks this
+and one known point). To draw boxes on the input image itself, undo `quarter_turns` (and any deskew) on
+`source_quad`.
 
 ## HTTP API (optional)
 
@@ -133,8 +155,14 @@ curl -F image=@page.jpg http://127.0.0.1:8000/api/ocr
   `deskew=1`. It answers with `text`, `lines`, `words`, `page`, `seconds`, `models`, `pipeline` and
   `preprocessing`.
 - **`GET /api/ocr/status`** says whether text can be read and with which pipeline.
-- **Errors** are JSON: 400 for bad input, 413 when the file is too large, 503 when the server is busy
-  (with Retry-After) or cannot read text.
+- **Errors** are JSON: 400 for bad input, 413 when the file is too large, 421 for a request addressed
+  to another host name while the server listens on 127.0.0.1 only, and 503 when the server is busy (with
+  Retry-After) or cannot read text.
+- **Status and fallback:** the status check never loads a model or imports torch. It counts a model file
+  as present when it is a regular file of at least 1 kB. For the handwriting model it needs `config.json`
+  and either one weights file or a shard index whose every shard is there. Loading uses the same rule,
+  so the status and the loaded weights agree. If v2 fails to load and v1 loads, the server reads
+  printed text only until restart. If both fail, it answers 503 and tries v2 again after 60 s.
 - **Load and memory:** one page is read at a time. All model work runs on a single worker thread,
   because PyTorch keeps a thread pool and memory per calling thread. With v2 the server takes about
   1.5 GB of memory, up to about 2 GB while a page is read.
@@ -155,7 +183,13 @@ The weights are in `src/ocr_scanner/weights/`, and `weights/MANIFEST.json` gives
 each file. The models load only from there; docTR's download cache and the Hugging Face cache are never
 used. To use other weights, point `OCR_MODEL_ROOT` (read at import), `Scanner(model_root=...)`,
 `OcrPipeline.load(model_root=...)` or `--model-root` at a folder with the same layout:
-`models/ocr/`, `models/doctr/`, `models/scanner*.joblib` and `checkpoints/`.
+`models/ocr/`, `models/doctr/`, `models/scanner*.joblib` and `checkpoints/`. **Use only model folders you
+trust.** The `.pt` checkpoints are read with `torch.load(weights_only=True)`, but the page scanner's
+`.joblib` files are pickles and can run code when they are loaded. The handwriting model is read from
+that folder with `local_files_only=True`. When a needed file is missing, loading raises
+`FileNotFoundError`, and the command exits with code 2. Nothing is fetched from the internet instead.
+`HandwritingReader(name, local_only=False)` is the one explicit way to fetch a model from the Hugging
+Face Hub.
 
 repo-trial's measured results, on held-out test splits:
 
@@ -184,6 +218,13 @@ Details are in repo-trial's `reports/final_report.md` and `RESULTS.md`.
   angle in repo-trial's validation. Turn it on only for pages known to be tilted.
 - **Orientation on handwriting** is 97.4 % (GNHK), below the overall 99.3 %. A page left on its side is
   not caught by the 180-degree check.
+- **Sparse pages can be turned wrongly.** On small images that hold a single printed line, the
+  orientation classifier sometimes turns the page by 90 degrees, and the line is then lost.
+  - This was seen first by a reviewer of this package. On 40 such images (320 x 140 px, one line in
+    four font sizes), 12 were turned this way, with classifier confidence 0.60 to 0.90.
+  - Where you know the input is upright, use `Scanner(orientation=False)`; it read all 40 lines.
+  - The threshold is not tuned on these images. A change to the model or the threshold needs its own
+    held-out evaluation.
 - **The page scanner's crop is used only when it reads better than the whole photo.** On real photos its
   outline is not always exact (SmartDoc mean IoU 0.76).
 - **Speed:** about 2 to 5 s per page on 4 CPU cores, plus about 10 s to load the models. The first
@@ -205,11 +246,14 @@ The tests cover:
 - the reading-order and number rules, the v2 scanner (with stand-in models), the page scanner and the
   HTTP API;
 - the bundled weights, against their manifest;
-- end to end on the samples, including a run with an empty HOME and no network, which shows that nothing
-  is downloaded or cached;
+- end to end on the samples, including runs with an empty HOME in which every network connection and
+  name lookup is refused and recorded, which shows that nothing is downloaded or cached;
 - the installed package used from another folder.
 
-Tests that need an extra skip without it. Without `pip install`, they run against `src/`.
+Tests that need an extra skip without it. Without `pip install`, they run against `src/`. The source
+distribution includes the tests and their data, so `python -m pytest` also works in an unpacked sdist.
+With an editable install (`pip install -e .`), the installed-package test skips, because the package
+then resolves to the checkout.
 
 ## Differences from repo-trial
 
