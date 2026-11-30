@@ -53,7 +53,7 @@ def to_tensor(crops: list[np.ndarray]) -> torch.Tensor:
 
 def load_clf(ckpt: str = CKPT) -> ScriptNet:
     model = ScriptNet()
-    model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
+    model.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True)["model"])
     return model.eval()
 
 

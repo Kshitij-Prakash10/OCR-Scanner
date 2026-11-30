@@ -28,7 +28,7 @@ from PIL import Image, ImageOps
 from ocr_scanner import orientation as O
 from ocr_scanner import scriptclf
 from ocr_scanner import common
-from ocr_scanner.common import has_misread_number, has_number_or_unit, line_confirm_numbers, number_lost  # noqa: F401
+from ocr_scanner.common import drop_empty_lines, has_misread_number, has_number_or_unit, line_confirm_numbers, number_lost  # noqa: F401
 from ocr_scanner.handwriting import HandwritingReader
 from ocr_scanner.crop import rect_crop
 from ocr_scanner.pipeline import OcrPipeline, line_confidence, to_rgb  # noqa: F401 (line_confidence: benchmarks)
@@ -88,7 +88,7 @@ class Scanner:
         if self.do_deskew:
             img, angle = O.deskew(img)
             pre["deskew_degrees"] = round(angle, 2)
-        base = self.ocr.run(Image.fromarray(img), keep_page=True)
+        base = self.ocr.run(Image.fromarray(img), keep_page=True, retain_empty_lines=True)
         page = base.pop("page_image")
         words = base["words"]
         boxes = np.array([w["box"] for w in words], float).reshape(-1, 4)
@@ -98,7 +98,7 @@ class Scanner:
             if margin < -O.FLIP_MARGIN:  # still upside down: turn it and read again
                 img = O.upright(img, 2)
                 pre["quarter_turns"] = (pre["quarter_turns"] + 2) % 4
-                base = self.ocr.run(Image.fromarray(img), keep_page=True)
+                base = self.ocr.run(Image.fromarray(img), keep_page=True, retain_empty_lines=True)
                 page = base.pop("page_image")
                 words = base["words"]
                 boxes = np.array([w["box"] for w in words], float).reshape(-1, 4)
@@ -140,17 +140,6 @@ class Scanner:
                 "scanner": base["scanner"], "models": {**(base["models"] if isinstance(base["models"], dict) else {}),
                                                        "handwriting": getattr(self.hw, "name", None)},
                 "seconds": round(time.perf_counter() - t0, 3)}
-
-
-def drop_empty_lines(lines: list[dict], words: list[dict]) -> list[dict]:
-    """The lines whose text is not empty. Each word's "line" is renumbered to the line's new place, and set
-    to None for a word of a dropped line (its box stays in `words`, so the lines' word indices stay valid)."""
-    kept = [i for i, ln in enumerate(lines) if ln["text"].strip()]
-    new_place = {old: new for new, old in enumerate(kept)}
-    for w in words:
-        if w.get("line") is not None:
-            w["line"] = new_place.get(w["line"])
-    return [lines[i] for i in kept]
 
 
 def route_share(word_handwritten_probs) -> float:

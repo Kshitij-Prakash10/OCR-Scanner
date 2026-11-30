@@ -329,7 +329,72 @@ def test_a_failure_inside_detection_is_logged_not_swallowed(monkeypatch, caplog,
     if infer.load_model() is None:
         pytest.skip("no scanner model file")
     monkeypatch.setattr(infer, "detect", broken)
-    with caplog.at_level("WARNING", logger="healthdiary.scanner"):
+    caplog.set_level("ERROR")  # the root logger at ERROR: the warning must come from the package's own logger
+    with caplog.at_level("WARNING", logger="ocr_scanner.page"):
         res = infer.scan(sample.image, "gray")
     assert res["method"] == "fallback"
-    assert any("RuntimeError" in r.getMessage() and "bad quad" in r.getMessage() for r in caplog.records)
+    hits = [r for r in caplog.records if "RuntimeError" in r.getMessage() and "bad quad" in r.getMessage()]
+    assert hits and all(r.name == "ocr_scanner.page" and r.levelname == "WARNING" for r in hits)
+    assert infer.log.name == "ocr_scanner.page"
+
+
+# ---------------------------------------------------------------- to_rgb8: deep greys with odd values
+
+def _grey8(im):
+    from ocr_scanner.page.convert import to_rgb8
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)  # no "invalid value" or overflow warnings either
+        out = to_rgb8(im)
+    assert out.mode == "RGB" and out.size == im.size
+    a = np.asarray(out)
+    assert (a[..., 0] == a[..., 1]).all() and (a[..., 0] == a[..., 2]).all()
+    return a[..., 0]
+
+
+@pytest.mark.parametrize("mode, values, expected", [
+    ("F", [0.0, 0.25, 0.5, 1.0], [0, 64, 128, 255]),  # float 0..1
+    ("F", [0.0, 64.0, 128.0, 255.0], [0, 64, 128, 255]),  # float 0..255
+    ("I", [0, 100, 200, 255], [0, 100, 200, 255]),  # 8-bit values in a 32-bit image
+    ("I", [0, 16384, 32768, 65535], [0, 64, 128, 255]),  # 16-bit values in a 32-bit image
+    ("I;16", [0, 16384, 32768, 65535], [0, 64, 128, 255]),
+    ("F", [-1.0, -0.5, 0.0, 1.0], [0, 64, 128, 255]),  # negative: the lowest value becomes black
+    ("I", [-100, 0, 100, 155], [0, 100, 200, 255]),
+    ("F", [0.0, 0.0, 0.0, 0.0], [0, 0, 0, 0]),  # all zero
+])
+def test_to_rgb8_scales_deep_greys(mode, values, expected):
+    if mode == "I;16":
+        im = Image.fromarray(np.array([values], np.uint16))
+    else:
+        im = Image.fromarray(np.array([values], np.float32 if mode == "F" else np.int32), mode)
+    assert im.mode == mode
+    assert _grey8(im).ravel().tolist() == expected
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_to_rgb8_ignores_nan_and_infinities(bad):
+    """A NaN or infinite pixel becomes 0 and no longer decides the scale: an +Inf maximum, or a NaN, made
+    the whole image black before. The finite pixels keep their values and contrast."""
+    a = np.array([[0.0, 0.25, 0.5, 1.0, bad]], np.float32)
+    out = _grey8(Image.fromarray(a, "F")).ravel().tolist()
+    assert out == [0, 64, 128, 255, 0]
+    a = np.array([[0.0, 64.0, 128.0, 255.0, bad, bad]], np.float32)
+    assert _grey8(Image.fromarray(a, "F")).ravel().tolist() == [0, 64, 128, 255, 0, 0]
+
+
+def test_to_rgb8_keeps_contrast_of_a_negative_gradient_with_bad_pixels():
+    a = np.linspace(-50.0, 50.0, 11, dtype=np.float32).reshape(1, 11)
+    a[0, 5] = np.nan
+    a = np.concatenate([a, np.array([[np.inf] * 11], np.float32)])
+    out = _grey8(Image.fromarray(a, "F"))
+    row = out[0].tolist()
+    assert row[0] == 0 and row[-1] == 255 and row[5] == 128  # NaN -> 0 -> the middle of -50..50
+    assert all(b > a for a, b in zip(row[:5], row[1:5])) and all(b > a for a, b in zip(row[6:-1], row[7:]))
+
+
+def test_to_rgb8_of_an_empty_image():
+    im = Image.fromarray(np.zeros((0, 3), np.float32), "F")
+    from ocr_scanner.page.convert import to_rgb8
+    out = to_rgb8(im)
+    assert out.mode == "RGB" and out.size == im.size
+

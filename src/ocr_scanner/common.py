@@ -32,6 +32,45 @@ DET_PRETRAINED = os.path.join(DOCTR_DIR, "fast_base-688a8b34.pt")
 REC_PRETRAINED = os.path.join(DOCTR_DIR, "crnn_mobilenet_v3_large_pt-f5259ec2.pt")
 
 
+MIN_WEIGHTS_BYTES = 1024  # the real files are megabytes; anything smaller is an empty or cut-off copy
+
+
+def weights_file_ok(path: str | None, min_bytes: int = MIN_WEIGHTS_BYTES) -> bool:
+    """A weights file worth trying to load: a regular file of at least min_bytes. A cheap screen for empty
+    and truncated copies, not an integrity check (weights/MANIFEST.json holds the hashes). Every stage that
+    chooses between a fine-tuned and a pretrained file uses it, so the status check and loading agree."""
+    try:
+        return bool(path) and os.path.isfile(path) and os.path.getsize(path) >= min_bytes
+    except OSError:
+        return False
+
+
+def hf_model_dir_ok(path: str, min_bytes: int = MIN_WEIGHTS_BYTES) -> bool:
+    """A local Hugging Face model folder that can be loaded: config.json, and either one weights file
+    (model.safetensors or pytorch_model.bin) or a shard index whose every referenced file is there.
+    Reads only the small JSON index; the weights are not opened or hashed."""
+    import json
+    if not os.path.isfile(os.path.join(path, "config.json")):
+        return False
+    if any(weights_file_ok(os.path.join(path, n), min_bytes) for n in ("model.safetensors", "pytorch_model.bin")):
+        return True
+    for index in ("model.safetensors.index.json", "pytorch_model.bin.index.json"):
+        f = os.path.join(path, index)
+        if not os.path.isfile(f):
+            continue
+        try:
+            with open(f, encoding="utf-8") as fh:
+                weight_map = json.load(fh).get("weight_map")
+        except (OSError, ValueError, AttributeError):
+            return False
+        if not isinstance(weight_map, dict) or not weight_map:
+            return False
+        shards = set(weight_map.values())
+        return all(isinstance(n, str) and os.path.basename(n) == n and weights_file_ok(os.path.join(path, n), min_bytes)
+                   for n in shards)
+    return False
+
+
 def model_files(model_root: str | None = None) -> dict[str, str]:
     """Path of every model file the OCR stages look for under model_root (default MODEL_ROOT).
 
@@ -115,6 +154,17 @@ def union(boxes: np.ndarray) -> list[float]:
     return [float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 2].max()), float(b[:, 3].max())]
 
 
+def drop_empty_lines(lines: list[dict], words: list[dict]) -> list[dict]:
+    """The lines whose text is not empty. Each word's "line" is renumbered to the line's new place, and set
+    to None for a word of a dropped line (its box stays in `words`, so the lines' word indices stay valid)."""
+    kept = [i for i, ln in enumerate(lines) if ln["text"].strip()]
+    new_place = {old: new for new, old in enumerate(kept)}
+    for w in words:
+        if w.get("line") is not None:
+            w["line"] = new_place.get(w["line"])
+    return [lines[i] for i in kept]
+
+
 def page_text(texts: list[str], boxes: np.ndarray) -> str:
     """Plain text in reading order: one text line per output line, items separated by a space."""
     return "\n".join(" ".join(texts[i] for i in ln) for ln in group_lines(boxes))
@@ -142,10 +192,18 @@ _NUMBER_WORDS = frozenset(("one", "two", "three", "four", "five", "six", "seven"
 _EDGE_PUNCT = "()[]{}:;,.\"'"
 
 
+# Characters that readers and keyboards write for the same thing: Greek mu (U+03BC) for the micro sign
+# (U+00B5) in "μg", and the minus sign (U+2212) and em dash (U+2014) for the en dash of a range ("1−2 mg").
+# Used only to parse the text in this module; the text itself is never changed.
+_SAME_CHARS = str.maketrans({"\u03bc": "\u00b5", "\u2212": "\u2013", "\u2014": "\u2013"})
+
+
 def _parts(text: str) -> list[str]:
-    """Whitespace-separated tokens without edge punctuation, compound units split at "/" (mmol/L)."""
+    """Whitespace-separated tokens without edge punctuation, compound units split at "/" (mmol/L).
+
+    Every token-level rule here reads the text through this function (so through _SAME_CHARS)."""
     out = []
-    for chunk in (text or "").split():
+    for chunk in (text or "").translate(_SAME_CHARS).split():
         out.extend(p for p in chunk.strip(_EDGE_PUNCT).split("/") if p)
     return out
 
@@ -285,7 +343,7 @@ def units_without_quantity(text: str) -> list[str]:
         ("Amitriptyline nocte", "Bisoprolol od"), while one after a form or a word does not ("Apply the
         cream bd", "Salbutamol inhaler prn"); and g, l, mol, iu, unit(s) count as units right before a
         unit or frequency word that counts ("Paracetamol g prn")."""
-    chunks = (text or "").split()
+    chunks = (text or "").translate(_SAME_CHARS).split()
     if chunks and _LIST_INDEX.fullmatch(chunks[0]):
         chunks = chunks[1:]
     parts = _parts(" ".join(chunks))
@@ -361,13 +419,51 @@ _NOT_A_NUMBER = frozenset(("so", "is", "os", "sos", "oz"))  # words made of look
 _DOSE_UNITS = frozenset(("mcg", "µg", "ug", "mg", "g", "kg", "ml", "l", "dl", "mmol", "mol", "miu", "iu"))
 
 
-# Split only whole dose tokens. A unit suffix inside an identifier is not a separate unit.
+# Split only whole dose tokens. A unit suffix inside an identifier is not a separate unit (fullmatch on
+# one token: "ID5OOmg", "RX-50mcq" and "500my_1" are not split).
 _JOINED_DOSE = re.compile(rf"({_NUM})((?i:{'|'.join(sorted(_UNIT_WORDS, key=len, reverse=True))}))")
+# A quantity joined to a misread unit, matched in its exact case ("SOOmy", "50mcq", "lOmI"), or to "q" (g read
+# as q, counted only before dL or L: "11.8q/dL").
+_JOINED_MISREAD = re.compile(rf"({_NUM})({'|'.join(re.escape(u) for u in sorted(_MISREAD_UNITS, key=len, reverse=True))}|q)")
+_YEAR = re.compile(r"(?:19|20)\d\d")
+
+
+def _ocr_evidence(quantity: str) -> bool:
+    """A quantity made of letters looks like misread digits rather than part of a word: it holds a real digit,
+    a decimal separator ("Z.S") or a capital look-alike ("SOO", "ZO", "lO"). Lower-case look-alikes alone
+    ("lo", "oo") are left alone: they are the ends of ordinary words."""
+    return any(c.isdigit() or c in ".," or c.isupper() for c in quantity)
+
+
+def _split_misread(token: str, nxt: str | None) -> tuple[str, str] | None:
+    """(quantity, misread unit) when token is a quantity written together with a misread unit, else None."""
+    m = _JOINED_MISREAD.fullmatch(token)
+    if not m:
+        return None
+    quantity, unit = m.groups()
+    if unit == "q" and not (any(c.isdigit() for c in quantity) and nxt and nxt.lower() in ("dl", "l")):
+        return None  # q only for g, with a real number and a dL or L after it
+    if unit == "my" and _YEAR.fullmatch(quantity):
+        return None  # "2019my": a year, then the word "my"
+    if not _ocr_evidence(quantity) or _word_like(quantity):
+        return None  # "lomy"; "Somy", "Bomy", "Ismy", "Osmy", "Sosmy": a capitalised word, not a number
+    if quantity.lower() in _NOT_A_NUMBER and not quantity.isupper():
+        return None  # "Somy"; but "SOmcq" (SO in capitals before a dose unit) stays a misread 50
+    return quantity, unit
 
 
 def _misread_parts(text: str) -> list[str]:
+    """The tokens of the text (_parts), with a quantity written together with its unit split in two: a canonical
+    unit ("50mg", "Z.Smg", any case, with the identifier and word rules below) or a misread one in its exact case
+    ("SOOmy", "50mcq", "11.8q/dL"). has_misread_number and has_misread_unit both read the text through this."""
+    tokens = _parts(text)
     parts = []
-    for token in _parts(text):
+    for i, token in enumerate(tokens):
+        nxt = tokens[i + 1] if i + 1 < len(tokens) else None
+        bad = _split_misread(token, nxt)
+        if bad:
+            parts.extend(bad)
+            continue
         match = _JOINED_DOSE.fullmatch(token)
         if match:
             quantity, unit = match.groups()
@@ -400,13 +496,13 @@ def has_misread_number(text: str) -> bool:
 
 
 def has_misread_unit(text: str) -> bool:
-    """True when a number with real digits stands right before a misread unit: "Levothyroxine 50 mcq OD",
-    "Lactulose 10 mI bd", "Haemoglobin 11.8 q/dL" (q for g before /dL or /L). Used with the misread-digit
+    """True when a number with real digits stands right before a misread unit, apart or joined: "Levothyroxine
+    50 mcq OD", "Lactulose 10mI bd", "Haemoglobin 11.8 q/dL" (q for g before /dL or /L only). Used with the misread-digit
     check (FLAG_MISREAD_DIGITS), like has_misread_number."""
-    parts = _parts(text)
+    parts = _misread_parts(text)
     for i in range(len(parts) - 1):
         a, b = parts[i], parts[i + 1]
-        if not _is_quantity(a) or (b == "my" and re.fullmatch(r"(?:19|20)\d\d", a)):
+        if not _is_quantity(a) or (b == "my" and _YEAR.fullmatch(a)):
             continue  # "Since 2019 my blood pressure": a year, then the word "my"
         if b in _MISREAD_UNITS:
             return True

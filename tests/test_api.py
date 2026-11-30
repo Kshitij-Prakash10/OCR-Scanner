@@ -97,13 +97,24 @@ class FakeScanner:
 
 
 def v2_ready(monkeypatch, tmp_path, packages=("json",), missing=()):
-    """Make the v2 capability check see its packages and its three files (minus `missing`)."""
+    """Make the v2 capability check see its packages and a valid layout of its three models (minus
+    `missing`): an orientation and a routing file of at least MIN_WEIGHTS_BYTES, and a handwriting folder
+    with config.json and one model.safetensors."""
     files = {}
     for stage in api.V2_FILES:
-        f = tmp_path / (stage.replace(" / ", "_").replace(" ", "_") + ".bin")
-        if stage not in missing:
-            f.write_bytes(b"x")
-        files[stage] = str(f)
+        name = stage.replace(" / ", "_").replace(" ", "_")
+        if stage == "handwriting":
+            d = tmp_path / name
+            if stage not in missing:
+                d.mkdir(exist_ok=True)
+                (d / "config.json").write_text("{}")
+                (d / "model.safetensors").write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)
+            files[stage] = str(d)
+        else:
+            f = tmp_path / (name + ".bin")
+            if stage not in missing:
+                f.write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)
+            files[stage] = str(f)
     monkeypatch.setattr(api, "V2_FILES", files)
     monkeypatch.setattr(api, "V2_PACKAGES", tuple(packages))
 
@@ -165,7 +176,7 @@ def test_status_when_weights_are_missing(client, monkeypatch, tmp_path):
 
 def test_a_finetuned_checkpoint_needs_no_pretrained_file(client, monkeypatch, tmp_path):
     rec = tmp_path / "rec_ft.pt"
-    rec.write_bytes(b"x")
+    rec.write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)  # big enough to be tried (a size screen, not a check)
     _weights_in(monkeypatch, tmp_path, rec_ft=rec)
     assert api.missing_weights() == ["detector"]
     body = client.get("/api/ocr/status").get_json()
@@ -208,10 +219,12 @@ def test_load_failure_is_503_and_shows_in_status(client, unavailable_loaders):
 
 
 def test_server_start_and_status_do_not_import_torch():
-    code = ("import sys\nfrom ocr_scanner import server\n"
+    code = ("import sys\nimport ocr_scanner\nheavy = ('torch', 'doctr', 'transformers')\n"
+            "assert not any(m in sys.modules for m in heavy), 'import ocr_scanner'\n"
+            "from ocr_scanner import server\n"
             "c = server.create_app().test_client()\n"
             "assert c.get('/api/ocr/status').status_code == 200\n"
-            "print('torch' in sys.modules or 'doctr' in sys.modules)\n")
+            "print(any(m in sys.modules for m in heavy))\n")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120,
                          env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
     assert out.returncode == 0, out.stderr
@@ -435,31 +448,71 @@ def test_v1_defaults_for_flags_and_preprocessing(client, monkeypatch):
                                      "flip_check": None, "deskew_requested": False, "deskew_applied": False}
 
 
-def test_deskew_and_scanner_flags_are_per_request_with_v2(client, monkeypatch):
+@pytest.mark.parametrize("initial", [True, False])
+def test_deskew_and_scanner_flags_are_per_request_with_v2(client, monkeypatch, initial):
+    """Each request sets the two flags on the shared object for its own read and puts back what was there
+    before (an object handed in from outside keeps its own settings between requests)."""
     fake = FakeScanner()
+    fake.ocr.use_scanner = fake.do_deskew = initial
     monkeypatch.setattr(api, "_pipeline", fake)
     body = post(client, png_bytes(), deskew="1", scanner="1").get_json()
     assert fake.calls[-1]["deskew"] is True and fake.calls[-1]["use_scanner"] is True
     assert body["preprocessing"]["deskew_degrees"] == 1.25
     assert body["preprocessing"]["deskew_requested"] is True and body["preprocessing"]["deskew_applied"] is True
-    # nothing is left switched on in the shared object once the request is over
-    assert fake.do_deskew is False and fake.ocr.use_scanner is False
+    assert fake.do_deskew is initial and fake.ocr.use_scanner is initial  # put back once the request is over
     body = post(client, png_bytes()).get_json()  # the next request, without flags
     assert fake.calls[-1]["deskew"] is False and fake.calls[-1]["use_scanner"] is False
     assert body["preprocessing"]["deskew_degrees"] == 0.0 and body["preprocessing"]["deskew_applied"] is False
     assert post(client, png_bytes(), deskew="0").status_code == 200
     assert fake.calls[-1]["deskew"] is False
+    assert fake.do_deskew is initial and fake.ocr.use_scanner is initial
 
 
-def test_flags_do_not_leak_when_reading_fails(client, monkeypatch):
+@pytest.mark.parametrize("initial", [True, False])
+@pytest.mark.parametrize("fails_in", ["run", "conversion"])
+def test_flags_do_not_leak_when_reading_fails(client, monkeypatch, initial, fails_in):
     class Broken(FakeScanner):
         def run(self, image):
             raise RuntimeError("out of memory")
 
-    fake = Broken()
+    fake = Broken() if fails_in == "run" else FakeScanner()
+    fake.ocr.use_scanner = fake.do_deskew = initial
     monkeypatch.setattr(api, "_pipeline", fake)
+    if fails_in == "conversion":
+        from ocr_scanner.page import convert
+
+        def broken(im):
+            raise ValueError("cannot convert")
+        monkeypatch.setattr(convert, "to_rgb8", broken)
     assert post(client, png_bytes(), deskew="1", scanner="1").status_code == 500
-    assert fake.do_deskew is False and fake.ocr.use_scanner is False
+    assert fake.do_deskew is initial and fake.ocr.use_scanner is initial
+
+
+@pytest.mark.parametrize("which", ["v1", "v2"])
+def test_api_loaded_pipelines_start_with_the_page_scanner_stage_off(monkeypatch, which):
+    """_load_v1 / _load_v2 load the page model (use_scanner=True) and then switch the stage off, so a
+    request without scanner=1 never runs it, whatever happened before."""
+    from ocr_scanner import pipeline as P
+    from ocr_scanner import scanner as S
+    made = []
+
+    class Pipe:
+        def __init__(self, use_scanner):
+            self.use_scanner = use_scanner
+            made.append(use_scanner)
+
+    if which == "v1":
+        monkeypatch.setattr(P.OcrPipeline, "load", classmethod(lambda cls, w, use_scanner=True: Pipe(use_scanner)))
+        pipe = api._load_v1()
+        printed = pipe
+    else:
+        class Scan:
+            def __init__(self, deskew, page_scanner, weights):
+                self.ocr, self.do_deskew = Pipe(page_scanner), deskew
+        monkeypatch.setattr(S, "Scanner", Scan)
+        pipe = api._load_v2()
+        printed = pipe.ocr
+    assert made == [True] and printed.use_scanner is False
 
 
 def test_deskew_with_v1_is_accepted_and_reported_as_not_applied(client, monkeypatch):
@@ -556,7 +609,194 @@ def test_both_pipelines_failing_is_503(client, monkeypatch, tmp_path):
     r = post(client, png_bytes())
     assert r.status_code == 503 and "could not be loaded (OSError)" in r.get_json()["error"]
     status = client.get("/api/ocr/status").get_json()
-    assert status["available"] is False and status["pipeline"] == "v1"
+    # nothing is remembered about v2 (v1 never loaded): after LOAD_RETRY, v2 is tried first again
+    assert status["available"] is False and status["pipeline"] == "v2" and api._v2_error is None
+
+
+class _Clock:
+    """A stand-in for time.monotonic that only moves when told to."""
+
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.mark.parametrize("v1_recovers", [True, False])
+def test_after_both_fail_v2_is_retried_once_the_wait_is_over(client, monkeypatch, tmp_path, v1_recovers):
+    v1_ready(monkeypatch)
+    v2_ready(monkeypatch, tmp_path)
+    clock = _Clock()
+    monkeypatch.setattr(api.time, "monotonic", clock)
+    loads, state = [], {"v2_ok": False}
+
+    def load_v2():
+        loads.append("v2")
+        if not state["v2_ok"]:
+            raise OSError("unreadable checkpoint")
+        return FakeScanner()
+
+    def load_v1():
+        loads.append("v1")
+        if not (v1_recovers and state.get("v1_ok")):
+            raise OSError("unreadable checkpoint")
+        return FakePipeline()
+
+    monkeypatch.setattr(api, "_load_v2", load_v2)
+    monkeypatch.setattr(api, "_load_v1", load_v1)
+    r = post(client, png_bytes())
+    assert r.status_code == 503 and loads == ["v2", "v1"]
+    assert api._load_error_at == clock.now and api._v2_error is None
+    clock.now += api.LOAD_RETRY - 1  # still within the wait: refused without a new attempt
+    assert post(client, png_bytes()).status_code == 503 and loads == ["v2", "v1"]
+    clock.now += 2
+    if v1_recovers:  # v2 still broken, v1 fixed: v1 answers and only now is the v2 failure kept
+        state["v1_ok"] = True
+        body = post(client, png_bytes()).get_json()
+        assert body["pipeline"] == "v1" and loads == ["v2", "v1", "v2", "v1"]
+        assert "could not be loaded (OSError)" in api._v2_error
+    else:  # v2 fixed meanwhile: it is tried first and used
+        state["v2_ok"] = True
+        body = post(client, png_bytes()).get_json()
+        assert body["pipeline"] == "v2" and loads == ["v2", "v1", "v2"] and api._v2_error is None
+
+
+def _hw_dir(tmp_path, index=None, shards=(), config=True, single=None):
+    d = tmp_path / "hw"
+    d.mkdir()
+    if config:
+        (d / "config.json").write_text("{}")
+    if single:
+        (d / single).write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)
+    if index is not None:
+        (d / "model.safetensors.index.json").write_text(index)
+    for name, size in shards:
+        (d / name).write_bytes(b"x" * size)
+    return str(d)
+
+
+_INDEX = '{"metadata": {}, "weight_map": {"a.weight": "model-00001-of-00002.safetensors", "b.weight": "model-00002-of-00002.safetensors"}}'
+_FULL = 1024
+
+
+@pytest.mark.parametrize("layout, ok", [
+    (dict(single="model.safetensors"), True),
+    (dict(single="pytorch_model.bin"), True),
+    (dict(index=_INDEX, shards=[("model-00001-of-00002.safetensors", _FULL), ("model-00002-of-00002.safetensors", _FULL)]), True),
+    (dict(index=_INDEX, shards=[("model-00001-of-00002.safetensors", _FULL)]), False),  # a shard is missing
+    (dict(index=_INDEX, shards=[("model-00001-of-00002.safetensors", _FULL), ("model-00002-of-00002.safetensors", 10)]), False),
+    (dict(index="{not json", shards=[("model-00001-of-00002.safetensors", _FULL)]), False),  # malformed index
+    (dict(index="", shards=[]), False),  # empty index file
+    (dict(index='{"weight_map": {}}', shards=[]), False),  # an index that names nothing
+    (dict(index='{"weight_map": {"a": "../outside.safetensors"}}', shards=[]), False),
+    (dict(config=False, single="model.safetensors"), False),  # no config.json
+    (dict(), False),  # config.json alone
+])
+def test_v2_status_checks_the_handwriting_model_layout(monkeypatch, tmp_path, layout, ok):
+    v2_ready(monkeypatch, tmp_path)
+    files = dict(api.V2_FILES)
+    files["handwriting"] = _hw_dir(tmp_path, **layout)
+    monkeypatch.setattr(api, "V2_FILES", files)
+    problem = api.v2_problem()
+    assert (problem is None) is ok, problem
+    if not ok:
+        assert problem == "The model files for handwriting are not in the checkpoints folder."
+
+
+@pytest.mark.parametrize("stage", ["orientation", "printed / handwritten routing"])
+@pytest.mark.parametrize("size", [None, 0, 1023])
+def test_v2_status_refuses_a_missing_or_short_orientation_or_routing_file(monkeypatch, tmp_path, stage, size):
+    v2_ready(monkeypatch, tmp_path)
+    path = api.V2_FILES[stage]
+    os.remove(path)
+    if size is not None:
+        with open(path, "wb") as f:
+            f.write(b"x" * size)
+    assert api.v2_problem() == f"The model files for {stage} are not in the checkpoints folder."
+
+
+def test_v2_status_accepts_the_bundled_layout():
+    """The real bundled checkpoints pass (the handwriting index names three safetensors shards)."""
+    import json
+    if api._not_installed(api.V2_PACKAGES):
+        pytest.skip("transformers is not installed")
+    with open(os.path.join(api.V2_FILES["handwriting"], "model.safetensors.index.json")) as f:
+        assert len(set(json.load(f)["weight_map"].values())) == 3
+    assert api.v2_problem() is None
+
+
+@pytest.mark.parametrize("case, det_ft, rec_ft, names, det_loaded, rec_loaded", [
+    # valid fine-tuned checkpoint only (the pretrained file missing): the fine-tuned one is used
+    ("finetuned only", _FULL, _FULL, ("finetuned", "finetuned"), "ft", "ft"),
+    # a one-byte fine-tuned file beside a usable pretrained one: the pretrained one is used
+    ("short finetuned", 1, 1, ("pretrained", "pretrained"), "pre", "pre"),
+    # one stage each way
+    ("mixed", 1, _FULL, ("pretrained", "finetuned"), "pre", "ft"),
+])
+def test_status_names_and_loaded_files_agree(monkeypatch, tmp_path, case, det_ft, rec_ft, names, det_loaded, rec_loaded):
+    """model_names (status), missing_weights and OcrPipeline.load (what is loaded) make the same choice
+    per stage, by the same size screen."""
+    pytest.importorskip("torch")
+    from ocr_scanner import models, pipeline
+    paths = {"det": tmp_path / "det_ft.pt", "rec": tmp_path / "rec_ft.pt",
+             "det_pre": tmp_path / "fast_base-688a8b34.pt", "rec_pre": tmp_path / "crnn_mobilenet_v3_large_pt-f5259ec2.pt"}
+    paths["det"].write_bytes(b"x" * det_ft)
+    paths["rec"].write_bytes(b"x" * rec_ft)
+    if case != "finetuned only":
+        paths["det_pre"].write_bytes(b"x" * _FULL)
+        paths["rec_pre"].write_bytes(b"x" * _FULL)
+    for mod in (api, models):
+        monkeypatch.setattr(mod, "DET_CKPT", str(paths["det"]))
+        monkeypatch.setattr(mod, "REC_CKPT", str(paths["rec"]))
+    monkeypatch.setattr(api, "DET_PRETRAINED", str(paths["det_pre"]))
+    monkeypatch.setattr(api, "REC_PRETRAINED", str(paths["rec_pre"]))
+    got = {}
+    monkeypatch.setattr(models, "load_det", lambda ckpt=None, pretrained=None: got.update(det=ckpt))
+    monkeypatch.setattr(models, "load_rec", lambda ckpt=None, pretrained=None: got.update(rec=ckpt))
+    monkeypatch.setattr(pipeline.OcrPipeline, "__init__", lambda self, *a, **k: None)
+    assert api.missing_weights() == []
+    assert api.model_names() == {"detector": names[0], "recogniser": names[1]}
+    pipeline.OcrPipeline.load(api._weights_choice())
+    assert got == {"det": str(paths["det"]) if det_loaded == "ft" else None,
+                   "rec": str(paths["rec"]) if rec_loaded == "ft" else None}
+
+
+def test_both_absent_or_short_is_missing(monkeypatch, tmp_path):
+    for name in ("det_ft.pt", "fast_base-688a8b34.pt"):
+        (tmp_path / name).write_bytes(b"x")  # one byte each
+    monkeypatch.setattr(api, "DET_CKPT", str(tmp_path / "det_ft.pt"))
+    monkeypatch.setattr(api, "DET_PRETRAINED", str(tmp_path / "fast_base-688a8b34.pt"))
+    monkeypatch.setattr(api, "REC_CKPT", str(tmp_path / "none.pt"))
+    monkeypatch.setattr(api, "REC_PRETRAINED", str(tmp_path / "none_pre.pt"))
+    assert api.missing_weights() == ["detector", "recogniser"]
+
+
+def test_forced_pretrained_bypasses_the_finetuned_files(monkeypatch, tmp_path):
+    pytest.importorskip("torch")
+    from ocr_scanner import models, pipeline
+    for name in ("det_ft.pt", "rec_ft.pt"):
+        (tmp_path / name).write_bytes(b"x" * _FULL)
+    monkeypatch.setattr(models, "DET_CKPT", str(tmp_path / "det_ft.pt"))
+    monkeypatch.setattr(models, "REC_CKPT", str(tmp_path / "rec_ft.pt"))
+    got = {}
+    monkeypatch.setattr(models, "load_det", lambda ckpt=None, pretrained=None: got.update(det=ckpt))
+    monkeypatch.setattr(models, "load_rec", lambda ckpt=None, pretrained=None: got.update(rec=ckpt))
+    monkeypatch.setattr(pipeline.OcrPipeline, "__init__", lambda self, d, r, use_scanner=True, name=None, model_root=None:
+                        got.update(name=name))
+    pipeline.OcrPipeline.load("pretrained")
+    assert got == {"det": None, "rec": None, "name": {"detector": "pretrained", "recogniser": "pretrained"}}
+
+
+def test_a_request_to_another_host_name_is_json_421():
+    app = server.create_app(allowed_hosts=server.LOOPBACK_HOSTS)
+    c = app.test_client()
+    r = c.get("/api/ocr/status", headers={"Host": "evil.example:8000"})
+    assert r.status_code == 421 and r.is_json and r.mimetype == "application/json"
+    assert r.get_json() == {"error": "This server only answers requests addressed to this computer."}
+    assert c.get("/api/ocr/status", headers={"Host": "127.0.0.1:8000"}).status_code == 200
+    r = c.get("/api/ocr/status", headers={"Host": "127.0.0.1:8000", "Origin": "http://evil.example"})
+    assert r.status_code == 403 and r.is_json  # the origin rule is unchanged
 
 
 def test_status_when_unavailable_still_reports_the_pipeline(client, monkeypatch, tmp_path):
@@ -732,7 +972,7 @@ def _real_scanner(monkeypatch, image_size):
             self.use_scanner = True
             self.seen = []
 
-        def run(self, image, keep_page=False):
+        def run(self, image, keep_page=False, retain_empty_lines=False):
             arr = np.asarray(image)
             self.seen.append({"mode": image.mode, "size": image.size, "use_scanner": self.use_scanner,
                               "sha256": hashlib.sha256(arr.tobytes()).hexdigest()})
@@ -811,7 +1051,9 @@ def test_the_app_request_runs_without_the_page_scanner_stage(client, monkeypatch
     monkeypatch.setattr(api, "_load_v2", lambda: s)
     assert post(client, _upload(Image.new("RGB", (240, 140), "white"))).status_code == 200
     assert s.ocr.seen[-1]["use_scanner"] is False
-    assert s.ocr.use_scanner is False and s.do_deskew is False  # put back after the request
+    # put back after the request: this object came from outside (the patched _load_v2), so it keeps its own
+    # initial settings; the API's own loaders start with the stage off (test above)
+    assert s.ocr.use_scanner is True and s.do_deskew is False
 
 
 # ---------------------------------------------------------------- after the second review

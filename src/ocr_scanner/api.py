@@ -69,6 +69,7 @@ from flask import Blueprint, jsonify, request
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 # torch-free: the status check must not import torch
+from ocr_scanner import common as common_weights  # noqa: E402  (torch-free)
 from ocr_scanner.common import (CKPT_DIR, DET_CKPT, DET_PRETRAINED, REC_CKPT, REC_PRETRAINED, ROOT,  # noqa: F401
                                 has_number_or_unit, line_confirm_numbers)
 
@@ -90,15 +91,16 @@ FORMATS = {"JPEG", "PNG", "WEBP", "MPO"}  # MPO: JPEG variant some phones write
 PACKAGES = ("torch", "doctr")  # import names of the optional dependencies
 SETUP_HINT = "pip install ocr-scanner"
 
-MIN_WEIGHTS_BYTES = 1024  # the real files are megabytes; anything smaller is a broken or cut-off copy
+MIN_WEIGHTS_BYTES = common_weights.MIN_WEIGHTS_BYTES  # smaller files are empty or cut-off copies
 
 # What the v2 pipeline (ocr_scanner.scanner.Scanner) needs on top of v1: the same files that
 # ocr_scanner/orientation.py, scriptclf.py and handwriting.py load.
 V2_PACKAGES = ("transformers",)
 V2_SETUP_HINT = "pip install 'ocr-scanner[handwriting]'"
+# orientation and routing: one weights file each; handwriting: a Hugging Face model folder (hf_model_dir_ok).
 V2_FILES = {"orientation": os.path.join(CKPT_DIR, "orientation_v1", "orientation.pt"),
             "printed / handwritten routing": os.path.join(CKPT_DIR, "scriptclf_v1", "scriptclf.pt"),
-            "handwriting": os.path.join(CKPT_DIR, "handwriting_v1", "config.json")}
+            "handwriting": os.path.join(CKPT_DIR, "handwriting_v1")}
 
 _lock = threading.Lock()  # guards loading the models and running them
 _pipeline: Any = None  # ocr_scanner.scanner.Scanner (v2) or ocr_scanner.pipeline.OcrPipeline (v1) once loaded
@@ -155,22 +157,20 @@ def missing_weights() -> list[str]:
     one needs docTR's pretrained file, bundled in models/doctr (never docTR's download cache)."""
     ckpt = {"detector": DET_CKPT, "recogniser": REC_CKPT}  # looked up here so tests can replace the paths
     pretrained = {"detector": DET_PRETRAINED, "recogniser": REC_PRETRAINED}
-    return [stage for stage in ckpt if not os.path.exists(ckpt[stage]) and not weights_file_ok(pretrained[stage])]
+    return [stage for stage in ckpt if not weights_file_ok(ckpt[stage]) and not weights_file_ok(pretrained[stage])]
 
 
 def weights_file_ok(path: str) -> bool:
-    """A cached weights file that can be loaded: at least MIN_WEIGHTS_BYTES. A failed download leaves an
-    empty (or cut-off) file behind; it is treated as missing (and left in place)."""
-    try:
-        return os.path.getsize(path) >= MIN_WEIGHTS_BYTES
-    except OSError:
-        return False
+    """A weights file worth loading: a regular file of at least MIN_WEIGHTS_BYTES (common.weights_file_ok,
+    the same rule OcrPipeline.load uses). An empty or cut-off file is treated as missing (and left in place)."""
+    return common_weights.weights_file_ok(path, MIN_WEIGHTS_BYTES)
 
 
 def model_names() -> dict:
-    """Which weights each stage would use: "finetuned" when its checkpoint is in models/ocr."""
-    return {"detector": "finetuned" if os.path.exists(DET_CKPT) else "pretrained",
-            "recogniser": "finetuned" if os.path.exists(REC_CKPT) else "pretrained"}
+    """Which weights each stage would use: "finetuned" when its checkpoint in models/ocr passes
+    weights_file_ok, as OcrPipeline.load decides."""
+    return {"detector": "finetuned" if weights_file_ok(DET_CKPT) else "pretrained",
+            "recogniser": "finetuned" if weights_file_ok(REC_CKPT) else "pretrained"}
 
 
 def availability() -> Tuple[bool, Optional[str]]:
@@ -194,7 +194,9 @@ def v2_problem() -> Optional[str]:
     if missing:
         return (f"Handwriting and turned pages need the {' and '.join(missing)} package on the server "
                 f"({V2_SETUP_HINT}).")
-    files = [stage for stage, path in V2_FILES.items() if not os.path.exists(path)]
+    files = [stage for stage, path in V2_FILES.items()
+             if not (common_weights.hf_model_dir_ok(path, MIN_WEIGHTS_BYTES) if stage == "handwriting"
+                     else weights_file_ok(path))]
     if files:
         return f"The model files for {', '.join(files)} are not in the checkpoints folder."
     return _v2_error
@@ -224,45 +226,57 @@ def pipeline_info() -> dict:
     return out
 
 
+def _weights_choice() -> str:
+    """"finetuned" when any stage has a usable fine-tuned checkpoint (model_names), else "pretrained"."""
+    return "finetuned" if "finetuned" in model_names().values() else "pretrained"
+
+
 def _load_v2() -> Any:
     from ocr_scanner.scanner import Scanner  # imports torch, docTR and transformers: slow, so only here
-    return Scanner(deskew=False, page_scanner=True)
+    pipe = Scanner(deskew=False, page_scanner=True, weights=_weights_choice())
+    pipe.ocr.use_scanner = False  # the page model is loaded; each request switches the stage on (scanner=1)
+    return pipe
 
 
 def _load_v1() -> Any:
     from ocr_scanner.pipeline import OcrPipeline  # imports torch and docTR: slow, so only here
-    names = model_names()
-    weights = "finetuned" if "finetuned" in names.values() else "pretrained"
-    return OcrPipeline.load(weights, use_scanner=True)
+    pipe = OcrPipeline.load(_weights_choice(), use_scanner=True)
+    pipe.use_scanner = False  # the page model is loaded; each request switches the stage on (scanner=1)
+    return pipe
 
 
 def get_pipeline() -> Any:
     """The loaded pipeline (loads it on first use). Call with `_lock` held. Raises OcrUnavailable.
 
-    v2 is tried when its packages and files are there. If it then fails to load, the reason is kept
-    for the status endpoint and v1 is loaded instead, so the request is still answered (printed text
-    only). v2 is not tried again until the server is restarted."""
+    v2 is tried when its packages and files are there. If it then fails to load and v1 loads, the
+    reason is kept for the status endpoint and v1 answers (printed text only); v2 is not tried again until
+    the server is restarted. If v1 fails too, nothing is kept about v2: the shared load error is recorded,
+    and after LOAD_RETRY seconds the next request tries v2 first again."""
     global _pipeline, _load_error, _load_error_at, _v2_error
     if _pipeline is not None:
         return _pipeline
     ok, reason = availability()
     if not ok:
         raise OcrUnavailable(reason)
+    v2_failure = None  # kept only once v1 has actually loaded
     if v2_problem() is None:
         try:
             _pipeline = _load_v2()
             _load_error = None
             return _pipeline
         except Exception as err:  # broken install, unreadable checkpoint, not enough memory, ...
-            _v2_error = ("The handwriting and orientation models could not be loaded "
-                         f"({type(err).__name__}); printed text only until the server is restarted.")
+            v2_failure = ("The handwriting and orientation models could not be loaded "
+                          f"({type(err).__name__}); printed text only until the server is restarted.")
     try:
         _pipeline = _load_v1()
-        _load_error = None
     except Exception as err:  # broken install, unreadable checkpoint, ...
+        _v2_error = None
         _load_error = f"The text-reading models could not be loaded ({type(err).__name__})."
         _load_error_at = time.monotonic()
         raise OcrUnavailable(_load_error) from err
+    _load_error = None
+    if v2_failure:
+        _v2_error = v2_failure
     return _pipeline
 
 
@@ -271,7 +285,8 @@ def read_page(image: Image.Image, use_scanner: bool = False, deskew: bool = Fals
 
     Returns the pipeline's result plus "pipeline" ("v2" or "v1") and, under "preprocessing",
     "deskew_requested" and "deskew_applied". The per-request settings live on the shared model object,
-    so they are set while the lock is held and put back to off before it is released. The work itself
+    so they are set while the lock is held and put back to their earlier values before it is released,
+    also when reading fails. The work itself
     (loading included) runs on `_worker`, the one model thread; the caller waits for it."""
     if not _lock.acquire(timeout=LOCK_WAIT):
         raise OcrBusy("Other pages are still being read. Try again in a moment.")
@@ -286,16 +301,18 @@ def _read_page_locked(image: Image.Image, use_scanner: bool, deskew: bool) -> di
     pipe = get_pipeline()
     v2 = is_v2(pipe)
     printed = pipe.ocr if v2 else pipe  # the object that holds use_scanner
-    printed.use_scanner = bool(use_scanner)
-    if v2:
-        pipe.do_deskew = bool(deskew)
+    old_scanner = printed.use_scanner
+    old_deskew = pipe.do_deskew if v2 else None
     try:
+        printed.use_scanner = bool(use_scanner)
+        if v2:
+            pipe.do_deskew = bool(deskew)
         from ocr_scanner.page.convert import to_rgb8  # transparent areas -> white, 16-bit grey -> 8 bits
         res = dict(pipe.run(to_rgb8(image)))
     finally:
-        printed.use_scanner = False
+        printed.use_scanner = old_scanner
         if v2:
-            pipe.do_deskew = False
+            pipe.do_deskew = old_deskew
     pre = dict(res.get("preprocessing") or {})
     pre["deskew_requested"] = bool(deskew)
     # applied: the page was actually straightened (v2 ran deskew and it turned the page by a non-zero angle)

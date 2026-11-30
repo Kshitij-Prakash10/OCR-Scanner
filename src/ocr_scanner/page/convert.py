@@ -98,14 +98,21 @@ def to_rgb8(im: Image.Image) -> Image.Image:
     if mode == "RGB":
         return im
     if mode.startswith("I;16") or mode in ("I", "F"):
-        a = np.asarray(im, dtype=np.float64)
-        top = float(a.max()) if a.size else 0.0
+        # NaN and infinities become 0 first, so they cannot decide the scale (an +Inf maximum, or a NaN one,
+        # turned the whole image black).
+        a = np.nan_to_num(np.asarray(im, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+        if not a.size:
+            return Image.new("RGB", im.size)
+        lo = float(a.min())
+        if lo < 0:  # negative I / F values: as in to_rgb, the lowest value becomes black
+            return _grey_to_rgb((a - lo) / max(float(a.max()) - lo, 1.0) * 255.0)
+        top = float(a.max())
         if mode.startswith("I;16"):
             full = 65535.0
         elif mode == "I":  # 32-bit integers: 8-bit, 16-bit or wider values, judged by the largest one
             full = 255.0 if top <= 255 else 65535.0 if top <= 65535 else top
         else:  # float: 0..1 or 0..255 by convention, anything else by its own maximum
             full = 1.0 if top <= 1.0 else 255.0 if top <= 255 else top
-        grey = np.clip(np.nan_to_num(a) / full * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        grey = np.clip(a / full * 255.0 + 0.5, 0, 255).astype(np.uint8)
         return Image.fromarray(grey).convert("RGB")
     return im.convert("RGB")

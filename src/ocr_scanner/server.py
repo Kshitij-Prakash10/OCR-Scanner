@@ -36,7 +36,7 @@ def _hostname(netloc: str) -> str:
 
 def create_app(allowed_hosts: Optional[Iterable[str]] = None):
     """The Flask app with the OCR blueprint. allowed_hosts: host names requests may be addressed to (None: any)."""
-    from flask import Flask, Response, jsonify, request
+    from flask import Flask, jsonify, request
     from werkzeug.exceptions import HTTPException
 
     from ocr_scanner.api import ocr_bp
@@ -49,8 +49,7 @@ def create_app(allowed_hosts: Optional[Iterable[str]] = None):
     @app.before_request
     def same_site_only():
         if hosts is not None and _hostname(request.host) not in hosts:
-            return Response("This server only answers requests addressed to this computer.", status=421,
-                            mimetype="text/plain")
+            return jsonify({"error": "This server only answers requests addressed to this computer."}), 421
         origin = request.headers.get("Origin")
         if origin and request.path.startswith("/api/"):
             o = urlsplit(origin)

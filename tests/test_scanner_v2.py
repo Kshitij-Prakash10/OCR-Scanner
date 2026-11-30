@@ -75,6 +75,58 @@ def test_flip_margin_sign_follows_recogniser_confidence():
     assert O.flip_margin(rec, img, np.zeros((0, 4)))[1] == 0
 
 
+def _block_doctr_downloads(monkeypatch, tmp_path):
+    import importlib
+    monkeypatch.setenv("DOCTR_CACHE_DIR", str(tmp_path))
+
+    def no_download(*a, **k):
+        raise AssertionError("tried to download weights")
+    for name in ("doctr.models.utils.pytorch", "doctr.utils.data"):
+        monkeypatch.setattr(importlib.import_module(name), "download_from_url", no_download)
+
+
+@pytest.mark.parametrize("ckpt", [None, "", "missing.pt", "a_folder"])
+def test_orientation_needs_its_checkpoint(monkeypatch, tmp_path, ckpt):
+    """No fallback to docTR's downloadable weights: a missing checkpoint raises before anything is built."""
+    pytest.importorskip("doctr")
+    _block_doctr_downloads(monkeypatch, tmp_path)
+    if ckpt == "a_folder":
+        (tmp_path / "a_folder").mkdir()
+    path = str(tmp_path / ckpt) if ckpt else ckpt
+    with pytest.raises(FileNotFoundError, match="orientation checkpoint not found"):
+        O.load_orient(path)
+
+
+def test_orientation_loads_the_bundled_checkpoint_offline(monkeypatch, tmp_path):
+    pytest.importorskip("doctr")
+    _block_doctr_downloads(monkeypatch, tmp_path)
+    model = O.load_orient()
+    ck = torch.load(O.ORIENT_CKPT, map_location="cpu", weights_only=True)["model"]
+    sd = model.state_dict()
+    assert list(sd) == list(ck) and all(torch.equal(sd[k], ck[k]) for k in sd)
+    assert not model.training
+
+
+def test_every_checkpoint_is_read_with_weights_only(monkeypatch):
+    """torch.load is told weights_only=True everywhere (tensors only, no pickled code), whatever the torch
+    version's default; the bundled files of both layouts ({"model": ...} and a plain state dict) load so."""
+    pytest.importorskip("doctr")
+    from ocr_scanner import common, models
+    calls = []
+    real = torch.load
+
+    def spy(*a, **k):
+        calls.append(k.get("weights_only"))
+        return real(*a, **k)
+    monkeypatch.setattr(torch, "load", spy)
+    O.load_orient()
+    scriptclf.load_clf()
+    models.load_rec(ckpt=models.REC_CKPT)  # {"model": state_dict}
+    models.load_rec()  # docTR's plain state dict (the bundled pretrained recogniser)
+    models.load_det(pretrained=common.DET_PRETRAINED)
+    assert calls == [True] * 5
+
+
 # ---------------------------------------------------------------- routing and crops
 
 def test_script_prep_shape_and_range():
@@ -262,7 +314,7 @@ class _FakeOcr:
     def __init__(self, page, lines):
         self.page, self.lines, self.rec = page, lines, None
 
-    def run(self, image, keep_page=False):
+    def run(self, image, keep_page=False, retain_empty_lines=False):
         words, lines = [], []
         for k, (text, conf, box) in enumerate(self.lines):
             words.append({"text": text, "confidence": conf, "box": box, "line": k})
@@ -342,14 +394,17 @@ def test_confirm_numbers_keeps_its_old_call_and_takes_the_option_by_name():
     assert confirm_numbers({"text": "1. Omeprazole 20 mg", "script": "printed"}, script_known=True) is False
 
 
+@pytest.mark.parametrize("M", ["Metformin SOO my", "Metformin SOOmy", "Ramipril Z.Smy", "Levothyroxine SOmcq",
+                               "Metformin ZOrng", "Lactulose lOmI"])
 @pytest.mark.parametrize("flag", [False, True])
-def test_scanner_looks_for_misread_digits_in_every_reading_when_asked(monkeypatch, flag):
-    """Scanner.run with fake readers, "Metformin SOO my" in each position: (a) printed only, (b) the
-    handwriting reading shown (misread in the shown text or in printed_text), (c) the printed reading
-    kept after handwriting (misread shown or in handwriting_text). The shown text stays as read."""
+def test_scanner_looks_for_misread_digits_in_every_reading_when_asked(monkeypatch, flag, M):
+    """Scanner.run with fake readers, a misread dose (apart or joined to its misread unit) in each position:
+    (a) printed only, (b) the handwriting reading shown (misread in the shown text or in printed_text), (c)
+    the printed reading kept after handwriting (misread shown or in handwriting_text). The shown text stays
+    as read; with the check off (flag False) none of these lines is flagged."""
     from PIL import Image
     from ocr_scanner import scanner as S
-    M, P = "Metformin SOO my", "Metformin twice daily"
+    P = "Metformin twice daily"
     page = np.full((500, 600, 3), 235, np.uint8)
     printed = [(M, 0.9, [20, 20, 400, 60]),  # (a): not routed
                (P, 0.30, [20, 100, 400, 140]),  # (b) hw reading M is surer: shown
@@ -452,6 +507,94 @@ def test_scanner_checks_misread_digits_by_default_and_can_be_told_not_to(monkeyp
     assert run() == [True, False] and run(True) == [True, False] and run(False) == [False, False]
     monkeypatch.setattr(common, "FLAG_MISREAD_DIGITS", False)
     assert run() == [False, False] and S.Scanner().flag_misread_digits is False
+
+
+class _RecordingProc:
+    """Processor stand-in that keeps the PIL images it is given."""
+    tokenizer = type("T", (), {"pad_token_id": 0})()
+
+    def __init__(self):
+        self.images = []
+
+    def __call__(self, images, return_tensors):
+        self.images.extend(images)
+        return type("P", (), {"pixel_values": torch.zeros((len(images), 3, 4, 4))})()
+
+    def batch_decode(self, seq, skip_special_tokens):
+        return ["x"] * seq.shape[0]
+
+
+class _Gen:
+    def __init__(self, n):
+        self.sequences = torch.ones((n, 3), dtype=torch.long)
+        self.scores = [torch.zeros((n, 5))] * 2
+
+
+class _Model:
+    def generate(self, px, **kw):
+        return _Gen(px.shape[0])
+
+    def compute_transition_scores(self, seq, scores, beam_indices, normalize_logits):
+        return torch.zeros((seq.shape[0], 2))
+
+
+def _reader_with_recording_processor():
+    from ocr_scanner import handwriting as H
+    r = object.__new__(H.HandwritingReader)
+    r.model, r.processor, r.num_beams = _Model(), _RecordingProc(), 1
+    return r
+
+
+def test_read_without_prep_gives_the_processor_rgb_with_white_for_transparency():
+    from PIL import Image
+    r = _reader_with_recording_processor()
+    grey = np.full((10, 30), 40, np.uint8)
+    rgba = np.zeros((10, 30, 4), np.uint8)  # fully transparent: white paper
+    rgba[2:8, 5:25] = (20, 20, 20, 255)  # opaque ink
+    clear = Image.new("RGBA", (30, 10), (0, 0, 0, 0))
+    pal = Image.new("P", (30, 10), 0)
+    pal.putpalette([0, 0, 0] * 256)
+    pal.info["transparency"] = 0  # a palette image whose colour 0 is transparent
+    rgb = np.full((10, 30, 3), (200, 10, 10), np.uint8)
+    lines = [grey, rgba, clear, pal, rgb, Image.fromarray(rgb)]
+    assert len(r.read(lines, prep=False, batch_size=4)) == len(lines)
+    got = [np.asarray(im) for im in r.processor.images]
+    assert all(im.mode == "RGB" for im in r.processor.images) and all(g.dtype == np.uint8 and g.shape == (10, 30, 3) for g in got)
+    assert (got[0] == 40).all()  # grey array -> RGB
+    assert (got[1][0, 0] == 255).all() and (got[1][4, 10] == 20).all()  # transparent -> white, ink kept
+    assert (got[2] == 255).all() and (got[3] == 255).all()  # transparent PIL images (RGBA, palette) -> white
+    assert (got[4] == rgb).all() and (got[5] == rgb).all()  # order kept across batches
+
+
+def test_read_with_prep_is_unchanged_and_an_empty_batch_reads_nothing():
+    from ocr_scanner.handwriting import prep_line
+    r = _reader_with_recording_processor()
+    line = np.random.default_rng(0).integers(0, 255, (20, 60, 3), dtype=np.uint8)
+    r.read([line])
+    assert np.array_equal(np.asarray(r.processor.images[0]), prep_line(line))
+    assert r.read([], prep=False) == [] and r.read([]) == []
+
+
+def test_v2_keeps_a_line_the_printed_reader_read_as_empty_when_handwriting_reads_it(monkeypatch):
+    """The printed pass keeps empty lines for the Scanner (retain_empty_lines=True), so a routed line the
+    printed reader read as nothing still reaches the handwriting reader, and its reading is kept."""
+    from PIL import Image
+    from ocr_scanner import scanner as S
+    from test_pipeline import fake_printed_pipeline
+    p = fake_printed_pipeline([["Total", "9.00"], ["", ""], [" "]])
+    calls = []
+    real_run = p.run
+    p.run = lambda image, **kw: calls.append(kw) or real_run(image, **kw)
+    sc = object.__new__(S.Scanner)
+    sc.ocr, sc.hw = p, _FakeHw([("call the bank", 0.7), ("", 0.9)])
+    sc.orient, sc.do_deskew, sc.flip_check, sc.clf, sc.postcorrect = None, False, True, object(), False
+    sc.mask_neighbours = False
+    monkeypatch.setattr(S.scriptclf, "handwritten_prob", lambda clf, crops: np.array([0.0, 0.0, 1.0, 1.0, 1.0]))
+    r = sc.run(Image.new("RGB", (400, 200), "white"))
+    assert calls and all(kw.get("retain_empty_lines") is True for kw in calls)
+    assert [(ln["text"], ln["script"]) for ln in r["lines"]] == [("Total 9.00", "printed"), ("call the bank", "handwritten")]
+    assert r["text"] == "Total 9.00\ncall the bank"
+    assert [w["line"] for w in r["words"]] == [0, 0, 1, 1, None]  # the line that stayed empty is dropped
 
 
 # ---------------------------------------------------------------- selection
@@ -621,16 +764,16 @@ def test_scanner_loads_every_model_from_model_root(monkeypatch, tmp_path):
     assert seen == {"ocr": None, "orient": O.ORIENT_CKPT, "clf": scriptclf.CKPT, "hw": None}
 
 
-def test_handwriting_reader_looks_in_model_root(monkeypatch, tmp_path):
+def _spy_transformers(monkeypatch):
+    """Replace transformers' two loaders with spies; returns the list of (path, kwargs) calls."""
     import sys
     import types
-    from ocr_scanner import handwriting as H
     got = []
 
     class Fake:
         @classmethod
         def from_pretrained(cls, path, **kw):
-            got.append(path)
+            got.append((path, kw))
             return cls()
 
         def eval(self):
@@ -639,9 +782,46 @@ def test_handwriting_reader_looks_in_model_root(monkeypatch, tmp_path):
     fake = types.ModuleType("transformers")
     fake.TrOCRProcessor = fake.VisionEncoderDecoderModel = Fake
     monkeypatch.setitem(sys.modules, "transformers", fake)
+    return got
+
+
+def test_handwriting_reader_looks_in_model_root(monkeypatch, tmp_path):
+    from ocr_scanner import handwriting as H
+    got = _spy_transformers(monkeypatch)
     hw_dir = tmp_path / "checkpoints" / "handwriting_v1"
     hw_dir.mkdir(parents=True)
     (hw_dir / "config.json").write_text("{}")
     assert H.HandwritingReader(model_root=str(tmp_path)).name == str(hw_dir)
-    assert H.HandwritingReader(model_root=str(tmp_path / "empty")).name == H.HW_NAME  # as without the folder
-    assert H.HandwritingReader().name == (H.HW_DIR if os.path.exists(os.path.join(H.HW_DIR, "config.json")) else H.HW_NAME)
+    assert H.HandwritingReader().name == H.HW_DIR  # the bundled copy
+    # the implicit path is always local, even when the caller allows downloads
+    assert H.HandwritingReader(model_root=str(tmp_path), local_only=False).name == str(hw_dir)
+    assert all(kw["local_files_only"] is True and "revision" not in kw for _, kw in got) and len(got) == 6
+
+
+@pytest.mark.parametrize("layout", ["missing", "partial"])
+def test_handwriting_reader_refuses_a_missing_checkpoint_before_loading(monkeypatch, tmp_path, layout):
+    """A model_root without the handwriting folder (or with a folder but no config.json) raises a clear
+    FileNotFoundError before transformers is asked for anything: no fallback to the Hub."""
+    from ocr_scanner import handwriting as H
+    got = _spy_transformers(monkeypatch)
+    if layout == "partial":
+        d = tmp_path / "checkpoints" / "handwriting_v1"
+        d.mkdir(parents=True)
+        (d / "model.safetensors.index.json").write_text("{}")
+    with pytest.raises(FileNotFoundError, match="config.json"):
+        H.HandwritingReader(model_root=str(tmp_path))
+    assert got == []
+
+
+def test_handwriting_reader_explicit_names_keep_their_interface(monkeypatch, tmp_path):
+    from ocr_scanner import handwriting as H
+    got = _spy_transformers(monkeypatch)
+    H.HandwritingReader(H.HW_NAME)  # a Hub name: local files only by default, pinned revision
+    assert [kw for _, kw in got] == [{"use_fast": False, "local_files_only": True, "revision": H.HW_REVISION},
+                                     {"dtype": torch.float32, "local_files_only": True, "revision": H.HW_REVISION}]
+    got.clear()
+    H.HandwritingReader(H.HW_NAME, revision="abc", local_only=False)  # an intentional download
+    assert all(p == H.HW_NAME and kw["local_files_only"] is False and kw["revision"] == "abc" for p, kw in got)
+    got.clear()
+    H.HandwritingReader(str(tmp_path))  # an explicit folder: no revision
+    assert all(p == str(tmp_path) and "revision" not in kw and kw["local_files_only"] is True for p, kw in got)

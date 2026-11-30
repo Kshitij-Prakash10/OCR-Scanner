@@ -19,7 +19,7 @@ REC_ARCH = "crnn_mobilenet_v3_large"
 
 def _load_checkpoint(model, ckpt: str):
     """Load a checkpoint ({"model": state_dict} or a plain state_dict); every weight must match (strict)."""
-    state = torch.load(ckpt, map_location="cpu")
+    state = torch.load(ckpt, map_location="cpu", weights_only=True)  # tensors only, no pickled code
     model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state, strict=True)
     return model
 
