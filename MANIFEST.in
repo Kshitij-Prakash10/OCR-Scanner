@@ -3,3 +3,5 @@ recursive-include src/ocr_scanner/weights *
 recursive-include src/ocr_scanner/samples *
 recursive-include tests *.py
 global-exclude __pycache__ *.py[cod]
+recursive-include tests/data *.png *.json
+include tools/make_manifest.py
