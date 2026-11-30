@@ -82,6 +82,9 @@ def read_main(argv: list[str]) -> int:
     ap.add_argument("--model-root", help="folder with the model files (default: the bundled ones, or $OCR_MODEL_ROOT)")
     ap.add_argument("--quiet", action="store_true", help="no notes on stderr")
     a = ap.parse_args(argv)
+    if os.path.isdir(a.image):
+        print(f"ocr-scanner: error: {a.image} is a directory, not an image file", file=sys.stderr)
+        return 2
     if not os.path.isfile(a.image):
         print(f"ocr-scanner: error: no such file: {a.image}", file=sys.stderr)
         return 2
@@ -90,17 +93,24 @@ def read_main(argv: list[str]) -> int:
     except Exception as e:  # unreadable, truncated, not an image
         print(f"ocr-scanner: error: cannot read {a.image} as an image: {e}", file=sys.stderr)
         return 2
-    reader, pipeline, note = build_reader(handwriting=not a.no_handwriting, page_scanner=not a.no_scanner,
-                                          deskew=a.deskew, weights=a.weights, force_v1=a.v1,
-                                          model_root=a.model_root)
+    try:
+        reader, pipeline, note = build_reader(handwriting=not a.no_handwriting, page_scanner=not a.no_scanner,
+                                              deskew=a.deskew, weights=a.weights, force_v1=a.v1,
+                                              model_root=a.model_root)
+    except FileNotFoundError as e:  # a model file that is needed is missing (nothing is downloaded)
+        print(f"ocr-scanner: error: {e}", file=sys.stderr)
+        return 2
     if note and not a.quiet:
         print(f"ocr-scanner: note: {note}", file=sys.stderr)
     result = dict(reader.run(image))
     result.pop("page_image", None)
     result["pipeline"] = pipeline
     result["image"] = os.path.abspath(a.image)
-    if pipeline == "v1":
+    if pipeline == "v1":  # the same keys as a v2 result
         result["lines"] = [v1_line_flags(ln) for ln in result["lines"]]
+        result["confidences"] = [ln["confidence"] for ln in result["lines"]]
+        result.setdefault("preprocessing", {"quarter_turns": 0, "orientation_confidence": None,
+                                            "deskew_degrees": 0.0, "flip_check": None})
     if a.json:
         if a.json == "-":
             json.dump(result, sys.stdout, indent=1, ensure_ascii=False, default=_jsonable)

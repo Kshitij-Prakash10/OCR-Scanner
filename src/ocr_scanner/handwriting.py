@@ -46,19 +46,28 @@ def prep_line(crop: np.ndarray) -> np.ndarray:
 class HandwritingReader:
     """Wraps processor + model. `read` takes RGB arrays or PIL images of single text lines."""
 
-    def __init__(self, path_or_name: str | None = None, revision: str | None = None, local_only: bool = False,
+    def __init__(self, path_or_name: str | None = None, revision: str | None = None, local_only: bool = True,
                  num_beams: int = 1, model_root: str | None = None):
-        """num_beams: beam width of the decoder for read() (1: greedy, the default). An experiment, see
-        the original project's README, "Handwriting decoding (experiment)". model_root: look for the fine-tuned copy there
-        (ocr_scanner.common.model_files) instead of HW_DIR; ignored when path_or_name is given."""
-        from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+        """Load the processor and model, from local files only unless asked otherwise.
+
+        Without path_or_name: the fine-tuned copy in model_root (ocr_scanner.common.model_files) or HW_DIR. Its
+        folder must hold config.json, else FileNotFoundError is raised before anything is loaded; it is always
+        read with local_files_only=True, whatever local_only says. With path_or_name (a folder or a Hugging Face
+        model name, e.g. HW_NAME, which gets HW_REVISION unless revision says otherwise): local_only=True (the
+        default) uses only files already on this computer; fetching a model from the Hub needs an explicit
+        local_only=False. num_beams: beam width of the decoder for read() (1: greedy, the default), an
+        experiment (the original project's README, "Handwriting decoding (experiment)")."""
         if path_or_name is None:
             hw_dir = HW_DIR
             if model_root:
                 from ocr_scanner.common import model_files
                 hw_dir = model_files(model_root)["handwriting"]
-            path_or_name = hw_dir if os.path.exists(os.path.join(hw_dir, "config.json")) else HW_NAME
-        kw = {"local_files_only": local_only}
+            if not os.path.isfile(os.path.join(hw_dir, "config.json")):
+                raise FileNotFoundError(f"handwriting model not found: {hw_dir} has no config.json "
+                                        "(see weights/MANIFEST.json, or pass path_or_name)")
+            path_or_name, local_only = hw_dir, True
+        from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+        kw = {"local_files_only": bool(local_only)}
         if revision is None and path_or_name == HW_NAME:
             revision = HW_REVISION
         if revision and not os.path.isdir(path_or_name):
@@ -74,12 +83,18 @@ class HandwritingReader:
         """(text, confidence) per line. Confidence is the geometric mean of the token probabilities.
 
         num_beams: None uses the reader's own setting (1 unless set in the constructor).
-        prep applies prep_line first (the model is fine-tuned on lines prepared that way)."""
+        prep applies prep_line first (the model is fine-tuned on lines prepared that way). With prep=False each
+        line goes to the processor as 8-bit RGB made by ocr_scanner.page.convert.to_rgb: grey arrays become
+        RGB, and transparent areas (an alpha channel or a palette's transparent colour) become white."""
         if num_beams is None:
             num_beams = getattr(self, "num_beams", 1)
         out = []
-        arrs = [x if isinstance(x, np.ndarray) else np.asarray(x.convert("RGB")) for x in lines]
-        ims = [Image.fromarray(prep_line(a) if prep else a) for a in arrs]
+        if prep:
+            arrs = [x if isinstance(x, np.ndarray) else np.asarray(x.convert("RGB")) for x in lines]
+            ims = [Image.fromarray(prep_line(a)) for a in arrs]
+        else:
+            from ocr_scanner.page.convert import to_rgb
+            ims = [to_rgb(x if isinstance(x, Image.Image) else Image.fromarray(np.asarray(x))) for x in lines]
         for i in range(0, len(ims), batch_size):
             px = self.processor(images=ims[i:i + batch_size], return_tensors="pt").pixel_values
             gen = self.model.generate(px, max_new_tokens=MAX_TOKENS, num_beams=num_beams, output_scores=True,

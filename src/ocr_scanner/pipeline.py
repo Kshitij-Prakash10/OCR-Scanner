@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 
 from ocr_scanner import models
-from ocr_scanner.common import group_lines, model_files, union
+from ocr_scanner.common import drop_empty_lines, group_lines, model_files, union, weights_file_ok
 
 MAX_SIDE = 2400  # px; larger photos are reduced first (the scanner's own working size)
 # scanner confidence needed to use its crop: the scanner's own threshold, ocr_scanner.page.infer.MIN_CONFIDENCE
@@ -87,8 +87,10 @@ def scanner_decision(page: dict, boxes: np.ndarray, W: int, H: int) -> tuple[boo
 
 def load_scanner_model(model_root: str | None = None):
     """The page scanner's model bundle, or None when there is none. With a model_root other than
-    common.MODEL_ROOT, its models/scanner_real.joblib (else models/scanner.joblib) is used when present;
-    otherwise the default (ocr_scanner.page.infer.load_model(): the one under common.MODEL_ROOT)."""
+    common.MODEL_ROOT, its models/scanner_real.joblib and then models/scanner.joblib are tried in that order,
+    and the first that exists and loads is used (an unreadable fine-tuned file falls back to the synthetic
+    one); when neither loads, the default (ocr_scanner.page.infer.load_model(): the one under
+    common.MODEL_ROOT). joblib files are pickles: use only model roots you trust."""
     from ocr_scanner import common
     from ocr_scanner.page import infer as scanner_infer
     root = os.path.abspath(model_root) if model_root else common.MODEL_ROOT
@@ -96,7 +98,9 @@ def load_scanner_model(model_root: str | None = None):
         files = model_files(root)
         for key in ("scanner_real", "scanner_synthetic"):
             if os.path.exists(files[key]):
-                return scanner_infer.load_model(files[key])
+                model = scanner_infer.load_model(files[key])
+                if model is not None:
+                    return model
     return scanner_infer.load_model()
 
 
@@ -130,9 +134,10 @@ class OcrPipeline:
         else:
             det_path, rec_path = models.DET_CKPT, models.REC_CKPT  # looked up here so tests can replace them
             det_pre = rec_pre = None  # common.DET_PRETRAINED / REC_PRETRAINED
-        # a stage with no fine-tuned checkpoint in models/ocr keeps its pretrained weights
-        det = det_path if ft and os.path.exists(det_path) else None
-        rec = rec_path if ft and os.path.exists(rec_path) else None
+        # a stage with no usable fine-tuned checkpoint in models/ocr keeps its pretrained weights; the same
+        # rule (common.weights_file_ok: a regular file of at least 1 kB) as the status check in api.py
+        det = det_path if ft and weights_file_ok(det_path) else None
+        rec = rec_path if ft and weights_file_ok(rec_path) else None
         if ft and rec is None and det is None:
             raise FileNotFoundError(f"no fine-tuned checkpoint in {os.path.dirname(rec_path)}; "
                                     "use weights='pretrained'")
@@ -152,13 +157,17 @@ class OcrPipeline:
         crops = [img[int(y0):int(np.ceil(y1)), int(x0):int(np.ceil(x1))] for x0, y0, x1, y1 in boxes]
         return [(t, float(c)) for t, c in self.rec(crops)] if crops else []
 
-    def run(self, image: Image.Image, keep_first_pass: bool = False, keep_page: bool = False) -> dict:
+    def run(self, image: Image.Image, keep_first_pass: bool = False, keep_page: bool = False, *,
+            retain_empty_lines: bool = False) -> dict:
         """Full pipeline on one photo or scan. Returns the result dict described in README.md.
 
         keep_first_pass adds "first_pass_boxes" (the detector's word boxes on the uncropped photo, in
         source pixels) and "first_pass_text" (the text read without the scanner's crop); the evaluation
         uses them to score detection and the scanner-stage ablation without a second run.
-        keep_page adds "page_image": the RGB array the boxes refer to (the photo, or the flattened page)."""
+        keep_page adds "page_image": the RGB array the boxes refer to (the photo, or the flattened page).
+        Lines whose text reads as empty are left out (common.drop_empty_lines: their words stay in "words" with
+        "line" None) unless retain_empty_lines: the v2 Scanner keeps them, because the handwriting reader may
+        still read such a line, and drops the ones that stay empty itself."""
         t0 = time.perf_counter()
         img = to_rgb(image)
         W0, H0 = img.size
@@ -215,6 +224,8 @@ class OcrPipeline:
             lines.append({"text": " ".join(words[w]["text"] for w in ln), "words": ln,
                           "box": [round(v, 1) for v in union(boxes[ln])],
                           "confidence": line_confidence([words[w]["confidence"] for w in ln])})
+        if not retain_empty_lines:
+            lines = drop_empty_lines(lines, words)
         extra = {"first_pass_boxes": first_pass, "first_pass_text": first_text} if keep_first_pass else {}
         if keep_page:
             extra["page_image"] = arr

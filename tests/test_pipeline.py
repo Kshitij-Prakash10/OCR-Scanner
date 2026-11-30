@@ -386,6 +386,172 @@ def test_digits_misread_as_letters_before_a_unit(text, flag):
     assert common.has_misread_number(text) is flag
 
 
+# ---------------------------------------------------------------- empty lines
+
+def fake_printed_pipeline(texts_per_line):
+    """A real OcrPipeline whose detector and recogniser are stand-ins: one word box per entry of
+    texts_per_line (a list of lines, each a list of word texts), lines 40 px apart. Returns the pipeline."""
+    pytest.importorskip("torch")
+    from ocr_scanner.pipeline import OcrPipeline
+    boxes, texts = [], []
+    for li, words in enumerate(texts_per_line):
+        for k, t in enumerate(words):
+            boxes.append([20 + 80 * k, 20 + 40 * li, 90 + 80 * k, 44 + 40 * li])
+            texts.append(t)
+    p = object.__new__(OcrPipeline)
+    p.use_scanner, p.scanner_model, p.name = False, None, {"detector": "fake", "recogniser": "fake"}
+    p.detect = lambda arr: (np.array(boxes, float).reshape(-1, 4), np.full(len(boxes), 0.9))
+    p.recognise = lambda arr, b: [(t, 0.9 if t.strip() else 0.1) for t in texts]
+    return p
+
+
+EMPTY_AROUND = [[""], ["Total", "9.00"], ["", " "], ["Paid"], [" "]]  # empty before, between and after
+
+
+def test_v1_leaves_out_lines_that_read_as_empty():
+    from PIL import Image
+    p = fake_printed_pipeline(EMPTY_AROUND)
+    r = p.run(Image.new("RGB", (400, 240), "white"))
+    assert [ln["text"] for ln in r["lines"]] == ["Total 9.00", "Paid"] and r["text"] == "Total 9.00\nPaid"
+    assert len(r["words"]) == 7  # every word box stays
+    assert [w["line"] for w in r["words"]] == [None, 0, 0, None, None, 1, None]
+    for i, ln in enumerate(r["lines"]):
+        assert [r["words"][w]["text"] for w in ln["words"]] == ln["text"].split()
+        assert all(r["words"][w]["line"] == i for w in ln["words"])
+    assert r["words"][1]["box"] == [20.0, 60.0, 90.0, 84.0]  # boxes unchanged
+
+
+def test_the_printed_pass_can_keep_empty_lines_for_the_handwriting_reader():
+    from PIL import Image
+    p = fake_printed_pipeline(EMPTY_AROUND)
+    r = p.run(Image.new("RGB", (400, 240), "white"), retain_empty_lines=True)
+    assert [ln["text"] for ln in r["lines"]] == ["", "Total 9.00", "  ", "Paid", " "]
+    assert [w["line"] for w in r["words"]] == [0, 1, 1, 2, 2, 3, 4]
+
+
+def test_cli_v1_output_has_no_empty_lines_and_the_v2_keys(monkeypatch, capsys, tmp_path):
+    import json
+    from PIL import Image
+    from ocr_scanner import cli, pipeline
+    p = fake_printed_pipeline(EMPTY_AROUND)
+    monkeypatch.setattr(pipeline.OcrPipeline, "load", classmethod(lambda cls, *a, **k: p))
+    img = tmp_path / "page.png"
+    Image.new("RGB", (400, 240), "white").save(img)
+    assert cli.main([str(img), "--v1", "--json", "-", "--quiet"]) == 0
+    out = capsys.readouterr().out
+    res = json.loads(out)  # stdout holds only the JSON
+    assert res["text"] == "Total 9.00\nPaid" and [w["line"] for w in res["words"]] == [None, 0, 0, None, None, 1, None]
+    assert res["confidences"] == [ln["confidence"] for ln in res["lines"]]
+    assert res["preprocessing"] == {"quarter_turns": 0, "orientation_confidence": None, "deskew_degrees": 0.0,
+                                    "flip_check": None}
+    assert {"text", "confidences", "lines", "words", "preprocessing", "page", "source", "scanner", "models", "seconds",
+            "pipeline", "image"} <= set(res)
+
+
+def test_api_v1_output_has_no_empty_lines(monkeypatch):
+    pytest.importorskip("flask")
+    import io
+    from PIL import Image
+    from ocr_scanner import api, server
+    p = fake_printed_pipeline(EMPTY_AROUND)
+    monkeypatch.setattr(api, "_pipeline", p)
+    buf = io.BytesIO()
+    Image.new("RGB", (400, 240), "white").save(buf, "PNG")
+    r = server.create_app().test_client().post("/api/ocr", data={"image": (io.BytesIO(buf.getvalue()), "p.png")},
+                                               content_type="multipart/form-data")
+    body = r.get_json()
+    assert r.status_code == 200 and body["pipeline"] == "v1"
+    assert [ln["text"] for ln in body["lines"]] == ["Total 9.00", "Paid"]
+    assert [w["line"] for w in body["words"]] == [None, 0, 0, None, None, 1, None]
+
+
+# ---------------------------------------------------------------- joined misread doses, micro sign, ranges
+
+JOINED_MISREAD_DOSES = ["Metformin SOOmy", "Ramipril Z.Smy", "Levothyroxine SOmcq", "Metformin ZOrng", "Lactulose lOmI"]
+
+
+@pytest.mark.parametrize("text", JOINED_MISREAD_DOSES)
+def test_a_joined_misread_dose_is_a_misread_number(text):
+    assert common.has_misread_number(text)
+    on = common.line_confirm_numbers({"text": text, "script": "printed"}, script_known=True, flag_misread_digits=True)
+    off = common.line_confirm_numbers({"text": text, "script": "printed"}, script_known=True, flag_misread_digits=False)
+    assert on is True and off is False  # flagged only with the misread-digit check on
+    # in another reading (the printed text kept beside a chosen handwriting reading) it counts too
+    alt = {"text": "Metformin twice daily", "printed_text": text, "script": "handwritten"}
+    assert common.line_confirm_numbers(alt, script_known=True, flag_misread_digits=True)
+
+
+@pytest.mark.parametrize("text", JOINED_MISREAD_DOSES)
+def test_v1_cli_and_api_flag_a_joined_misread_dose(text, monkeypatch):
+    from ocr_scanner.cli import v1_line_flags
+    ln = {"text": text, "box": [0, 0, 10, 10], "confidence": 0.95}
+    assert v1_line_flags(ln)["confirm_numbers"] is True
+    monkeypatch.setattr(common, "FLAG_MISREAD_DIGITS", False)
+    assert v1_line_flags(ln)["confirm_numbers"] is False
+    flask = pytest.importorskip("flask")  # noqa: F841
+    from ocr_scanner.api import _line
+    assert _line(ln, flag_misread_digits=True)["confirm_numbers"] is True
+    assert _line(ln, flag_misread_digits=False)["confirm_numbers"] is False
+
+
+# all nine misread suffixes, joined to a quantity with digits (q only before dL or L)
+@pytest.mark.parametrize("text", ["Levothyroxine 50mcq", "Metformin 500my", "Atorvastatin 20rng", "Lactulose 10mI",
+                                  "Ramipril 2.5mq", "Syrup 5rnl", "Syrup 5rnL", "Warfarin 5rncg", "Glucose 5.4rnmol/L",
+                                  "Haemoglobin 11.8q/dL", "Haemoglobin 11.8q/L"])
+def test_a_joined_misread_unit_is_found(text):
+    assert common.has_misread_unit(text)
+    assert common.line_confirm_numbers({"text": text, "script": "printed"}, script_known=True, flag_misread_digits=True)
+
+
+def test_every_misread_suffix_is_covered():
+    assert common._MISREAD_UNITS == {"my", "rng", "mq", "mI", "rnl", "rnL", "rncg", "mcq", "rnmol"}
+
+
+@pytest.mark.parametrize("text", ["Drug 5q", "Haemoglobin 11.8q", "Take 5q daily", "5q/mg", "Glucose 5 q mmol"])
+def test_a_bare_q_is_not_a_misread_unit(text):
+    assert not common.has_misread_unit(text)
+
+
+@pytest.mark.parametrize("text", ["gloomy", "academy", "army", "enemy", "anatomy", "slimy", "Blog", "Solo", "Somy",
+                                  "Bomy", "Ismy", "Osmy", "Sosmy", "lomy", "ID5OOmg", "RX-50mcq", "500my_1",
+                                  "Since 2019 my blood pressure", "Since 2019my blood pressure",
+                                  "The gloomy academy army", "Blog post by Solo"])
+def test_words_and_identifiers_are_not_misread_doses(text):
+    assert not common.has_misread_number(text)
+    assert not common.has_misread_unit(text)
+    assert not common.number_lost(text)
+    # a year or an ID with digits may still get the separate unknown-script flag (any number counts there)
+    assert common.line_confirm_numbers({"text": text}, script_known=False, flag_misread_digits=True) \
+        is common.has_number_or_unit(text)
+
+
+def test_capital_so_before_a_dose_unit_is_still_50():
+    assert common.has_misread_number("Levothyroxine SOmcq") and common.has_misread_number("Levothyroxine SO mcq")
+    assert not common.has_misread_number("Levothyroxine Somcq")  # a capitalised word, not a number
+
+
+@pytest.mark.parametrize("micro", ["\u00b5g", "\u03bcg"])  # the micro sign and Greek mu
+def test_micrograms_with_either_mu(micro):
+    assert common.number_lost(f"Levothyroxine {micro}")  # the quantity is missing
+    assert not common.number_lost(f"Levothyroxine 50 {micro}")  # separated
+    assert not common.number_lost(f"Levothyroxine 50{micro}")  # joined
+    assert common.has_number_or_unit(f"Levothyroxine {micro}")
+
+
+@pytest.mark.parametrize("dash", ["-", "\u2013", "\u2212", "\u2014"])  # hyphen, en dash, minus, em dash
+def test_ranges_with_any_dash_are_quantities(dash):
+    assert not common.number_lost(f"Paracetamol 1{dash}2 mg")
+    assert not common.number_lost(f"1{dash}2 tabs")
+    assert [common._is_quantity(p) for p in common._parts(f"1{dash}2 tabs")] == [True, False]
+
+
+def test_the_text_itself_is_not_changed():
+    """The character mapping is for parsing only: lines keep what the reader read."""
+    text = "Levothyroxine 50 \u03bcg 1\u22122 tabs"
+    assert common._parts(text) == ["Levothyroxine", "50", "\u00b5g", "1\u20132", "tabs"]
+    assert text == "Levothyroxine 50 \u03bcg 1\u22122 tabs"
+
+
 # ---------------------------------------------------------------- lazy page-scanner import, bundled weights, model_root
 
 
@@ -403,7 +569,10 @@ def test_pipeline_load_takes_checkpoints_from_model_root(monkeypatch, tmp_path):
         pipeline.OcrPipeline.load("finetuned", model_root=str(tmp_path))
     rec = tmp_path / "models" / "ocr" / "rec_crnn_mobilenet_v3_large_ft.pt"
     rec.parent.mkdir(parents=True)
-    rec.write_bytes(b"x")
+    rec.write_bytes(b"x")  # one byte: a cut-off copy is not a checkpoint
+    with pytest.raises(FileNotFoundError, match="no fine-tuned checkpoint"):
+        pipeline.OcrPipeline.load("finetuned", model_root=str(tmp_path))
+    rec.write_bytes(b"x" * 1024)  # big enough to be tried (a size screen, not an integrity check)
     pipeline.OcrPipeline.load("finetuned", model_root=str(tmp_path))
     doctr = tmp_path / "models" / "doctr"
     assert got == {"det": None, "rec": str(rec), "name": {"detector": "pretrained", "recogniser": "finetuned"},
@@ -498,4 +667,31 @@ def test_bundled_weights_match_the_manifest():
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
         assert h.hexdigest() == meta["sha256"], rel
+
+
+@pytest.mark.parametrize("layout, expect", [
+    ("real", "real"),  # the fine-tuned file loads
+    ("broken real + synthetic", "synthetic"),  # an unreadable fine-tuned file falls back to the synthetic one
+    ("broken real only", "default"),  # nothing loads there: the bundled default
+    ("neither", "default"),
+])
+def test_custom_root_scanner_models_are_tried_in_order(tmp_path, layout, expect):
+    pytest.importorskip("torch")
+    import shutil
+    from ocr_scanner import pipeline
+    from ocr_scanner.page import infer
+    bundled = common.model_files()
+    versions = {k: infer.load_model(bundled[f"scanner_{k}"])["model_version"] for k in ("real", "synthetic")}
+    versions["default"] = infer.load_model()["model_version"]
+    assert versions["real"] != versions["synthetic"]
+    files = common.model_files(str(tmp_path))
+    os.makedirs(os.path.dirname(files["scanner_real"]))
+    if layout == "real":
+        shutil.copy(bundled["scanner_real"], files["scanner_real"])
+    elif layout.startswith("broken real"):
+        with open(files["scanner_real"], "wb") as f:
+            f.write(b"not a joblib file")
+    if layout.endswith("synthetic"):
+        shutil.copy(bundled["scanner_synthetic"], files["scanner_synthetic"])
+    assert pipeline.load_scanner_model(str(tmp_path))["model_version"] == versions[expect]
 
