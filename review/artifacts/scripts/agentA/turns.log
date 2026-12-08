@@ -1,0 +1,4 @@
+0 input (1400, 1050) pre 0 {'margin': 0.3918, 'crops': 12, 'flipped': False} source {'width': 1400, 'height': 1050} | corners [[230.1, 160.3], [1209.2, 220.2]] | DISCHARGE SUMMARY | AMLODIPINE 5 MG DAILY | REVIEW IN 2 WEEKS | CITY HOSPITAL
+90 input (1050, 1400) pre 1 {'margin': 0.3918, 'crops': 12, 'flipped': False} source {'width': 1400, 'height': 1050} | corners [[230.1, 160.3], [1209.2, 220.2]] | DISCHARGE SUMMARY | AMLODIPINE 5 MG DAILY | REVIEW IN 2 WEEKS | CITY HOSPITAL
+180 input (1400, 1050) pre 2 {'margin': 0.3918, 'crops': 12, 'flipped': False} source {'width': 1400, 'height': 1050} | corners [[230.1, 160.3], [1209.2, 220.2]] | DISCHARGE SUMMARY | AMLODIPINE 5 MG DAILY | REVIEW IN 2 WEEKS | CITY HOSPITAL
+270 input (1050, 1400) pre 3 {'margin': 0.3918, 'crops': 12, 'flipped': False} source {'width': 1400, 'height': 1050} | corners [[230.1, 160.3], [1209.2, 220.2]] | DISCHARGE SUMMARY | AMLODIPINE 5 MG DAILY | REVIEW IN 2 WEEKS | CITY HOSPITAL

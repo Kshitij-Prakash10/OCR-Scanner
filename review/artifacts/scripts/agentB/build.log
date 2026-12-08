@@ -1,0 +1,332 @@
+/home/user/venv/lib/python3.13/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: SetuptoolsDeprecationWarning: `project.license` as a TOML table is deprecated
+!!
+
+        ********************************************************************************
+        Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+
+        By 2027-Feb-18, you need to update your project and remove deprecated calls
+        or your builds will no longer be supported.
+
+        See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+        ********************************************************************************
+
+!!
+  corresp(dist, value, root_dir)
+running sdist
+running egg_info
+creating src/ocr_scanner.egg-info
+writing src/ocr_scanner.egg-info/PKG-INFO
+writing dependency_links to src/ocr_scanner.egg-info/dependency_links.txt
+writing entry points to src/ocr_scanner.egg-info/entry_points.txt
+writing requirements to src/ocr_scanner.egg-info/requires.txt
+writing top-level names to src/ocr_scanner.egg-info/top_level.txt
+writing manifest file 'src/ocr_scanner.egg-info/SOURCES.txt'
+reading manifest file 'src/ocr_scanner.egg-info/SOURCES.txt'
+reading manifest template 'MANIFEST.in'
+warning: no previously-included files matching '__pycache__' found anywhere in distribution
+warning: no previously-included files matching '*.py[cod]' found anywhere in distribution
+writing manifest file 'src/ocr_scanner.egg-info/SOURCES.txt'
+running check
+creating ocr_scanner-0.1.0
+creating ocr_scanner-0.1.0/src/ocr_scanner
+creating ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+creating ocr_scanner-0.1.0/src/ocr_scanner/page
+creating ocr_scanner-0.1.0/src/ocr_scanner/samples
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/orientation_v1
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/scriptclf_v1
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights/models
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights/models/doctr
+creating ocr_scanner-0.1.0/src/ocr_scanner/weights/models/ocr
+creating ocr_scanner-0.1.0/tests
+copying files to ocr_scanner-0.1.0...
+copying MANIFEST.in -> ocr_scanner-0.1.0
+copying MODELS_AND_DATA.md -> ocr_scanner-0.1.0
+copying README.md -> ocr_scanner-0.1.0
+copying pyproject.toml -> ocr_scanner-0.1.0
+copying requirements-handwriting.txt -> ocr_scanner-0.1.0
+copying requirements-server.txt -> ocr_scanner-0.1.0
+copying requirements.txt -> ocr_scanner-0.1.0
+copying src/ocr_scanner/__init__.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/__main__.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/api.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/cli.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/common.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/crop.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/handwriting.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/models.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/orientation.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/pipeline.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/scanner.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/scriptclf.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner/server.py -> ocr_scanner-0.1.0/src/ocr_scanner
+copying src/ocr_scanner.egg-info/PKG-INFO -> ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+copying src/ocr_scanner.egg-info/SOURCES.txt -> ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+copying src/ocr_scanner.egg-info/dependency_links.txt -> ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+copying src/ocr_scanner.egg-info/entry_points.txt -> ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+copying src/ocr_scanner.egg-info/requires.txt -> ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+copying src/ocr_scanner.egg-info/top_level.txt -> ocr_scanner-0.1.0/src/ocr_scanner.egg-info
+copying src/ocr_scanner/page/__init__.py -> ocr_scanner-0.1.0/src/ocr_scanner/page
+copying src/ocr_scanner/page/convert.py -> ocr_scanner-0.1.0/src/ocr_scanner/page
+copying src/ocr_scanner/page/enhance.py -> ocr_scanner-0.1.0/src/ocr_scanner/page
+copying src/ocr_scanner/page/features.py -> ocr_scanner-0.1.0/src/ocr_scanner/page
+copying src/ocr_scanner/page/geometry.py -> ocr_scanner-0.1.0/src/ocr_scanner/page
+copying src/ocr_scanner/page/infer.py -> ocr_scanner-0.1.0/src/ocr_scanner/page
+copying src/ocr_scanner/samples/handwriting_note.png -> ocr_scanner-0.1.0/src/ocr_scanner/samples
+copying src/ocr_scanner/samples/photo_page.jpg -> ocr_scanner-0.1.0/src/ocr_scanner/samples
+copying src/ocr_scanner/samples/printed_receipt.png -> ocr_scanner-0.1.0/src/ocr_scanner/samples
+copying src/ocr_scanner/samples/turned_page.png -> ocr_scanner-0.1.0/src/ocr_scanner/samples
+copying src/ocr_scanner/weights/MANIFEST.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/generation_config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model-00001-of-00003.safetensors -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model-00002-of-00003.safetensors -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model-00003-of-00003.safetensors -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model.safetensors.index.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/preprocessor_config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/sentencepiece.bpe.model -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/source.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/special_tokens_map.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/tokenizer_config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/train_config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/train_log.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/orientation_v1/config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/orientation_v1
+copying src/ocr_scanner/weights/checkpoints/orientation_v1/orientation.pt -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/orientation_v1
+copying src/ocr_scanner/weights/checkpoints/orientation_v1/train_log.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/orientation_v1
+copying src/ocr_scanner/weights/checkpoints/scriptclf_v1/config.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying src/ocr_scanner/weights/checkpoints/scriptclf_v1/scriptclf.pt -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying src/ocr_scanner/weights/checkpoints/scriptclf_v1/train_log.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying src/ocr_scanner/weights/models/scanner.joblib -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner_metrics.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner_real.joblib -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner_real_metrics.json -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/doctr/crnn_mobilenet_v3_large_pt-f5259ec2.pt -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models/doctr
+copying src/ocr_scanner/weights/models/doctr/fast_base-688a8b34.pt -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models/doctr
+copying src/ocr_scanner/weights/models/ocr/rec_crnn_mobilenet_v3_large_ft.pt -> ocr_scanner-0.1.0/src/ocr_scanner/weights/models/ocr
+copying tests/conftest.py -> ocr_scanner-0.1.0/tests
+copying tests/test_api.py -> ocr_scanner-0.1.0/tests
+copying tests/test_end_to_end.py -> ocr_scanner-0.1.0/tests
+copying tests/test_joined_dose.py -> ocr_scanner-0.1.0/tests
+copying tests/test_page_scanner.py -> ocr_scanner-0.1.0/tests
+copying tests/test_pipeline.py -> ocr_scanner-0.1.0/tests
+copying tests/test_scanner_v2.py -> ocr_scanner-0.1.0/tests
+Writing ocr_scanner-0.1.0/setup.cfg
+Creating tar archive
+removing 'ocr_scanner-0.1.0' (and everything under it)
+ocr_scanner-0.1.0.tar.gz
+/home/user/venv/lib/python3.13/site-packages/setuptools/config/_apply_pyprojecttoml.py:82: SetuptoolsDeprecationWarning: `project.license` as a TOML table is deprecated
+!!
+
+        ********************************************************************************
+        Please use a simple string containing a SPDX expression for `project.license`. You can also use `project.license-files`. (Both options available on setuptools>=77.0.0).
+
+        By 2027-Feb-18, you need to update your project and remove deprecated calls
+        or your builds will no longer be supported.
+
+        See https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#license for details.
+        ********************************************************************************
+
+!!
+  corresp(dist, value, root_dir)
+running bdist_wheel
+running build
+running build_py
+creating build/lib/ocr_scanner
+copying src/ocr_scanner/cli.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/common.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/__init__.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/handwriting.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/scriptclf.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/api.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/orientation.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/scanner.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/__main__.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/models.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/server.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/pipeline.py -> build/lib/ocr_scanner
+copying src/ocr_scanner/crop.py -> build/lib/ocr_scanner
+creating build/lib/ocr_scanner/page
+copying src/ocr_scanner/page/enhance.py -> build/lib/ocr_scanner/page
+copying src/ocr_scanner/page/__init__.py -> build/lib/ocr_scanner/page
+copying src/ocr_scanner/page/geometry.py -> build/lib/ocr_scanner/page
+copying src/ocr_scanner/page/infer.py -> build/lib/ocr_scanner/page
+copying src/ocr_scanner/page/features.py -> build/lib/ocr_scanner/page
+copying src/ocr_scanner/page/convert.py -> build/lib/ocr_scanner/page
+running egg_info
+writing src/ocr_scanner.egg-info/PKG-INFO
+writing dependency_links to src/ocr_scanner.egg-info/dependency_links.txt
+writing entry points to src/ocr_scanner.egg-info/entry_points.txt
+writing requirements to src/ocr_scanner.egg-info/requires.txt
+writing top-level names to src/ocr_scanner.egg-info/top_level.txt
+reading manifest file 'src/ocr_scanner.egg-info/SOURCES.txt'
+reading manifest template 'MANIFEST.in'
+warning: no previously-included files matching '__pycache__' found anywhere in distribution
+warning: no previously-included files matching '*.py[cod]' found anywhere in distribution
+writing manifest file 'src/ocr_scanner.egg-info/SOURCES.txt'
+creating build/lib/ocr_scanner/weights
+copying src/ocr_scanner/weights/MANIFEST.json -> build/lib/ocr_scanner/weights
+creating build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying src/ocr_scanner/weights/checkpoints/scriptclf_v1/scriptclf.pt -> build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying src/ocr_scanner/weights/checkpoints/scriptclf_v1/config.json -> build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying src/ocr_scanner/weights/checkpoints/scriptclf_v1/train_log.json -> build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1
+creating build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model-00002-of-00003.safetensors -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model-00003-of-00003.safetensors -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model-00001-of-00003.safetensors -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/tokenizer_config.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/source.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/model.safetensors.index.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/special_tokens_map.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/sentencepiece.bpe.model -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/train_config.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/config.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/train_log.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/preprocessor_config.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+copying src/ocr_scanner/weights/checkpoints/handwriting_v1/generation_config.json -> build/lib/ocr_scanner/weights/checkpoints/handwriting_v1
+creating build/lib/ocr_scanner/weights/checkpoints/orientation_v1
+copying src/ocr_scanner/weights/checkpoints/orientation_v1/orientation.pt -> build/lib/ocr_scanner/weights/checkpoints/orientation_v1
+copying src/ocr_scanner/weights/checkpoints/orientation_v1/config.json -> build/lib/ocr_scanner/weights/checkpoints/orientation_v1
+copying src/ocr_scanner/weights/checkpoints/orientation_v1/train_log.json -> build/lib/ocr_scanner/weights/checkpoints/orientation_v1
+creating build/lib/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner_real_metrics.json -> build/lib/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner.joblib -> build/lib/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner_real.joblib -> build/lib/ocr_scanner/weights/models
+copying src/ocr_scanner/weights/models/scanner_metrics.json -> build/lib/ocr_scanner/weights/models
+creating build/lib/ocr_scanner/weights/models/doctr
+copying src/ocr_scanner/weights/models/doctr/crnn_mobilenet_v3_large_pt-f5259ec2.pt -> build/lib/ocr_scanner/weights/models/doctr
+copying src/ocr_scanner/weights/models/doctr/fast_base-688a8b34.pt -> build/lib/ocr_scanner/weights/models/doctr
+creating build/lib/ocr_scanner/weights/models/ocr
+copying src/ocr_scanner/weights/models/ocr/rec_crnn_mobilenet_v3_large_ft.pt -> build/lib/ocr_scanner/weights/models/ocr
+creating build/lib/ocr_scanner/samples
+copying src/ocr_scanner/samples/printed_receipt.png -> build/lib/ocr_scanner/samples
+copying src/ocr_scanner/samples/turned_page.png -> build/lib/ocr_scanner/samples
+copying src/ocr_scanner/samples/photo_page.jpg -> build/lib/ocr_scanner/samples
+copying src/ocr_scanner/samples/handwriting_note.png -> build/lib/ocr_scanner/samples
+installing to build/bdist.linux-x86_64/wheel
+running install
+running install_lib
+creating build/bdist.linux-x86_64/wheel
+creating build/bdist.linux-x86_64/wheel/ocr_scanner
+copying build/lib/ocr_scanner/cli.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/page
+copying build/lib/ocr_scanner/page/enhance.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner/page
+copying build/lib/ocr_scanner/page/__init__.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner/page
+copying build/lib/ocr_scanner/page/geometry.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner/page
+copying build/lib/ocr_scanner/page/infer.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner/page
+copying build/lib/ocr_scanner/page/features.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner/page
+copying build/lib/ocr_scanner/page/convert.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner/page
+copying build/lib/ocr_scanner/common.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/__init__.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/handwriting.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/scriptclf.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/checkpoints
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/checkpoints/scriptclf_v1
+copying build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1/scriptclf.pt -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/scriptclf_v1
+copying build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1/config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/scriptclf_v1
+copying build/lib/ocr_scanner/weights/checkpoints/scriptclf_v1/train_log.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/scriptclf_v1
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/model-00002-of-00003.safetensors -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/model-00003-of-00003.safetensors -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/model-00001-of-00003.safetensors -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/tokenizer_config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/source.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/model.safetensors.index.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/special_tokens_map.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/sentencepiece.bpe.model -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/train_config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/train_log.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/preprocessor_config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+copying build/lib/ocr_scanner/weights/checkpoints/handwriting_v1/generation_config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/handwriting_v1
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/checkpoints/orientation_v1
+copying build/lib/ocr_scanner/weights/checkpoints/orientation_v1/orientation.pt -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/orientation_v1
+copying build/lib/ocr_scanner/weights/checkpoints/orientation_v1/config.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/orientation_v1
+copying build/lib/ocr_scanner/weights/checkpoints/orientation_v1/train_log.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/checkpoints/orientation_v1
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/models
+copying build/lib/ocr_scanner/weights/models/scanner_real_metrics.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models
+copying build/lib/ocr_scanner/weights/models/scanner.joblib -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models
+copying build/lib/ocr_scanner/weights/models/scanner_real.joblib -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models
+copying build/lib/ocr_scanner/weights/models/scanner_metrics.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/models/doctr
+copying build/lib/ocr_scanner/weights/models/doctr/crnn_mobilenet_v3_large_pt-f5259ec2.pt -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models/doctr
+copying build/lib/ocr_scanner/weights/models/doctr/fast_base-688a8b34.pt -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models/doctr
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/weights/models/ocr
+copying build/lib/ocr_scanner/weights/models/ocr/rec_crnn_mobilenet_v3_large_ft.pt -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights/models/ocr
+copying build/lib/ocr_scanner/weights/MANIFEST.json -> build/bdist.linux-x86_64/wheel/./ocr_scanner/weights
+copying build/lib/ocr_scanner/api.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/orientation.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/scanner.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/__main__.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/models.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/server.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+copying build/lib/ocr_scanner/pipeline.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+creating build/bdist.linux-x86_64/wheel/ocr_scanner/samples
+copying build/lib/ocr_scanner/samples/printed_receipt.png -> build/bdist.linux-x86_64/wheel/./ocr_scanner/samples
+copying build/lib/ocr_scanner/samples/turned_page.png -> build/bdist.linux-x86_64/wheel/./ocr_scanner/samples
+copying build/lib/ocr_scanner/samples/photo_page.jpg -> build/bdist.linux-x86_64/wheel/./ocr_scanner/samples
+copying build/lib/ocr_scanner/samples/handwriting_note.png -> build/bdist.linux-x86_64/wheel/./ocr_scanner/samples
+copying build/lib/ocr_scanner/crop.py -> build/bdist.linux-x86_64/wheel/./ocr_scanner
+running install_egg_info
+Copying src/ocr_scanner.egg-info to build/bdist.linux-x86_64/wheel/./ocr_scanner-0.1.0-py3.13.egg-info
+running install_scripts
+creating build/bdist.linux-x86_64/wheel/ocr_scanner-0.1.0.dist-info/WHEEL
+creating '/tmp/claude-0/s/258548303029/scratchpad/agentB/dist/.tmp-s3b3yb_c/ocr_scanner-0.1.0-py3-none-any.whl' and adding 'build/bdist.linux-x86_64/wheel' to it
+adding 'ocr_scanner/__init__.py'
+adding 'ocr_scanner/__main__.py'
+adding 'ocr_scanner/api.py'
+adding 'ocr_scanner/cli.py'
+adding 'ocr_scanner/common.py'
+adding 'ocr_scanner/crop.py'
+adding 'ocr_scanner/handwriting.py'
+adding 'ocr_scanner/models.py'
+adding 'ocr_scanner/orientation.py'
+adding 'ocr_scanner/pipeline.py'
+adding 'ocr_scanner/scanner.py'
+adding 'ocr_scanner/scriptclf.py'
+adding 'ocr_scanner/server.py'
+adding 'ocr_scanner/page/__init__.py'
+adding 'ocr_scanner/page/convert.py'
+adding 'ocr_scanner/page/enhance.py'
+adding 'ocr_scanner/page/features.py'
+adding 'ocr_scanner/page/geometry.py'
+adding 'ocr_scanner/page/infer.py'
+adding 'ocr_scanner/samples/handwriting_note.png'
+adding 'ocr_scanner/samples/photo_page.jpg'
+adding 'ocr_scanner/samples/printed_receipt.png'
+adding 'ocr_scanner/samples/turned_page.png'
+adding 'ocr_scanner/weights/MANIFEST.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/config.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/generation_config.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/model-00001-of-00003.safetensors'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/model-00002-of-00003.safetensors'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/model-00003-of-00003.safetensors'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/model.safetensors.index.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/preprocessor_config.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/sentencepiece.bpe.model'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/source.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/special_tokens_map.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/tokenizer_config.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/train_config.json'
+adding 'ocr_scanner/weights/checkpoints/handwriting_v1/train_log.json'
+adding 'ocr_scanner/weights/checkpoints/orientation_v1/config.json'
+adding 'ocr_scanner/weights/checkpoints/orientation_v1/orientation.pt'
+adding 'ocr_scanner/weights/checkpoints/orientation_v1/train_log.json'
+adding 'ocr_scanner/weights/checkpoints/scriptclf_v1/config.json'
+adding 'ocr_scanner/weights/checkpoints/scriptclf_v1/scriptclf.pt'
+adding 'ocr_scanner/weights/checkpoints/scriptclf_v1/train_log.json'
+adding 'ocr_scanner/weights/models/scanner.joblib'
+adding 'ocr_scanner/weights/models/scanner_metrics.json'
+adding 'ocr_scanner/weights/models/scanner_real.joblib'
+adding 'ocr_scanner/weights/models/scanner_real_metrics.json'
+adding 'ocr_scanner/weights/models/doctr/crnn_mobilenet_v3_large_pt-f5259ec2.pt'
+adding 'ocr_scanner/weights/models/doctr/fast_base-688a8b34.pt'
+adding 'ocr_scanner/weights/models/ocr/rec_crnn_mobilenet_v3_large_ft.pt'
+adding 'ocr_scanner-0.1.0.dist-info/METADATA'
+adding 'ocr_scanner-0.1.0.dist-info/WHEEL'
+adding 'ocr_scanner-0.1.0.dist-info/entry_points.txt'
+adding 'ocr_scanner-0.1.0.dist-info/top_level.txt'
+adding 'ocr_scanner-0.1.0.dist-info/RECORD'
+removing build/bdist.linux-x86_64/wheel
+ocr_scanner-0.1.0-py3-none-any.whl

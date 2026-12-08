@@ -1,0 +1,31 @@
+file,gt,hyp,cer_norm,cer_raw,wer,quarter_turns,orientation_conf,flip_flipped,scripts,confs,confirm
+test_00000.jpg,"assuredness "" Bella Bella Marie "" ( Parlophone ) , a lively song that changes tempo mid-way .","assurances "" Bella Bello Marie"" (Rarlophone ) , a lively song that changes tempo mid-way .",0.0706,0.086,0.3,0,0.3325,False,['handwritten'],[0.757],[False]
+test_00097.jpg,Professor E. G. Turner is inclined to take the view that,Professor E. G. Turner is inclined to take view that,0.0714,0.0714,0.0909,0,0.5376,False,['handwritten'],[0.962],[True]
+test_00194.jpg,serve Him with all your heart and with all,C 1/ 1 41M pl fro0Y pnaN 70 1/ OMOS,0.7857,0.7857,1.1111,2,0.732,False,"['printed', 'printed']","[0.12, 0.508]","[False, True]"
+test_00291.jpg,""" four cups "" to thank the Lord our God for the "" four",") our cups "" to thank the Lord our God for the "" four",0.0408,0.037,0.2222,0,0.4707,False,"['handwritten', 'handwritten']","[0.707, 0.942]","[True, False]"
+test_00388.jpg,"Because of the plan That God , Who",0#0 0 2. 0 L W / 2) C 3M0009,0.8485,0.8529,1.4286,2,0.953,True,['printed'],[0.499],[True]
+test_00485.jpg,after time we forget something and have to go back,her time we forget something and have to go back,0.06,0.06,0.1,0,0.8884,True,['handwritten'],[0.935],[False]
+test_00582.jpg,here in the same words in which they are,. here in the same words in which they are,0.05,0.05,0.1111,0,0.5534,False,"['printed', 'handwritten']","[0.8, 0.995]","[True, False]"
+test_00679.jpg,are biased to east or west by the,are biased to east or west by the,0.0,0.0,0.0,0,0.8094,False,['handwritten'],[0.949],[True]
+test_00776.jpg,have been very thankful that the science of,more been very thankful that the science,0.1395,0.1395,0.25,0,0.5708,False,['handwritten'],[0.923],[True]
+test_00873.jpg,say ; nothing an Italian would not sing ; no,/ ou- - V pyan 90.90 40 919 os,0.7619,0.7727,1.125,2,0.7571,False,"['printed', 'printed']","[0.86, 0.366]","[False, True]"
+test_00970.jpg,"Anyhow , Homer does not seem to have known any","Anyhow , Homer does not seem to have known any",0.0,0.0,0.0,0,0.6565,True,['handwritten'],[0.937],[True]
+test_01067.jpg,The French have an inborn appreciation,) 7 J0 L /KO U - -,0.8684,0.8684,1.3333,2,0.6001,False,"['printed', 'printed']","[0.511, 0.552]","[False, True]"
+test_01164.jpg,"even despised failure . The ' ribald ' Londoners , who",,1.0,1.0,1.0,3,0.8936,False,[],[],[]
+test_01261.jpg,and the recipient of the fines of royal justice .,and the recipient of the fines of royal justice .,0.0,0.0,0.0,0,0.5471,False,['handwritten'],[0.974],[False]
+test_01358.jpg,"and Red Flag badge , thus presenting a much","and Red flag badge , then presenting a much",0.0714,0.0698,0.25,0,0.4618,False,['handwritten'],[0.9],[True]
+test_01455.jpg,life .,,1.0,1.0,1.0,1,0.7704,False,[],[],[]
+test_01552.jpg,"preoccupied , and it seemed that the","preoccupied , and it seemed that the",0.0,0.0,0.0,0,0.7448,False,['handwritten'],[0.925],[True]
+test_01649.jpg,"That 's how he got the votes , that 's how","That's how he got the votes , that's how",0.0,0.0476,0.0,0,0.7696,False,['handwritten'],[0.976],[False]
+test_01746.jpg,scene . The first intimation that all was not well came when a,scene . The first automation that all was corny when a,0.2459,0.2419,0.3333,0,0.5929,False,"['handwritten', 'handwritten']","[0.78, 0.461]","[True, True]"
+test_01843.jpg,"looked at his forlorn flock . "" What","21 looked at his forlorn flock . "" What",0.0909,0.0833,0.2,0,0.7956,False,"['handwritten', 'handwritten']","[0.38, 0.973]","[True, True]"
+test_01940.jpg,"afternoon of eternity wore on , that long golden road","Vernon of eternity were on , that long golden road",0.0962,0.0943,0.2222,0,0.5326,False,['handwritten'],[0.882],[False]
+test_02037.jpg,"own veranda , that he had taken the liberty of","own veranda , that he had taken the liberty",0.0667,0.0652,0.1111,0,0.8915,False,['handwritten'],[0.962],[False]
+test_02134.jpg,""" What harm could possibly have come to Forrest",S766 290) 2725 579:5500 26) whag 1 36) 22,0.8478,0.8511,1.125,2,0.7685,False,"['printed', 'printed']","[0.351, 0.666]","[True, True]"
+test_02231.jpg,"everything , when he wants to . """,72 0/ 377770 L 77,0.9,0.8788,1.0,2,0.9438,False,['printed'],[0.469],[True]
+test_02328.jpg,"Bawley ? "" "" A pressman is always on the job . ""","> 1)  Bawley ? ' "" A pressman is always on the job . '",0.1667,0.1458,0.5714,0,0.9386,True,"['printed', 'printed', 'handwritten']","[0.979, 0.604, 0.838]","[False, False, True]"
+test_02425.jpg,"to experience such catastrophes as the loss of a submarine ,",to experience such catastrophes as the loss of a submarine,0.0169,0.0333,0.1,0,0.4495,False,['handwritten'],[0.995],[True]
+test_02522.jpg,"though they 're expecting trouble , "" I said . "" Where","though they be expecting trouble , "" I said . "" Where",0.0426,0.037,0.4,0,0.8597,True,['handwritten'],[0.812],[False]
+test_02619.jpg,"but she turned away , giving a little",but she turned away giving a little,0.0278,0.0541,0.1429,0,0.8106,False,['handwritten'],[0.936],[False]
+test_02716.jpg,"all about that . """,all about that,0.125,0.2222,0.3333,0,0.7684,False,['handwritten'],[0.96],[True]
+test_02813.jpg,steely . ' I see . ' Scorn lashed his,. steely. ' I see: ' Storm lasted his,0.1818,0.2162,0.6667,0,0.8898,False,"['printed', 'handwritten']","[0.282, 0.628]","[False, False]"

@@ -1,0 +1,629 @@
+........................................................................ [ 15%]
+......................F................................................. [ 30%]
+........................................................................ [ 46%]
+........................................................................ [ 61%]
+........................................................................ [ 77%]
+........................................................................ [ 92%]
+.................................                                        [100%]
+=================================== FAILURES ===================================
+_________ test_the_installed_package_works_from_outside_the_repository _________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_the_installed_package_wor0')
+
+    def test_the_installed_package_works_from_outside_the_repository(tmp_path):
+        """Run from an unrelated folder with a clean environment (no PYTHONPATH): only an installed package
+        can be found there. Skipped when the tests run against src/ without `pip install`."""
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "OCR_MODEL_ROOT")}
+        probe = subprocess.run([sys.executable, "-c", "import ocr_scanner, os; print(os.path.abspath(ocr_scanner.__file__))"],
+                               cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+        if probe.returncode != 0:
+            pytest.skip("ocr_scanner is not installed (pip install .)")
+        where = probe.stdout.strip()
+>       assert not where.startswith(REPO + os.sep), where  # the installed copy, not this checkout
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: /home/user/OCR-Scanner/src/ocr_scanner/__init__.py
+E       assert not True
+E        +  where True = <built-in method startswith of str object at 0x7f487b5b8630>(('/home/user/OCR-Scanner' + '/'))
+E        +    where <built-in method startswith of str object at 0x7f487b5b8630> = '/home/user/OCR-Scanner/src/ocr_scanner/__init__.py'.startswith
+E        +    and   '/' = os.sep
+
+tests/test_end_to_end.py:169: AssertionError
+==================================== PASSES ====================================
+_____________________ test_end_to_end_on_a_generated_page ______________________
+----------------------------- Captured stderr call -----------------------------
+Loading checkpoint shards:   0%|          | 0/3 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 3/3 [00:00<00:00, 27.18it/s]Loading checkpoint shards: 100%|██████████| 3/3 [00:00<00:00, 27.10it/s]
+__________________ test_flags_do_not_leak_when_reading_fails ___________________
+------------------------------ Captured log call -------------------------------
+ERROR    ocr_scanner.server:server.py:79 Unexpected error on /api/ocr
+Traceback (most recent call last):
+  File "/home/user/venv/lib/python3.13/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+  File "/home/user/venv/lib/python3.13/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/home/user/OCR-Scanner/src/ocr_scanner/api.py", line 370, in ocr_route
+    return _read_upload()
+  File "/home/user/OCR-Scanner/src/ocr_scanner/api.py", line 419, in _read_upload
+    res = read_page(im, use_scanner, deskew)
+  File "/home/user/OCR-Scanner/src/ocr_scanner/api.py", line 279, in read_page
+    return _worker.submit(_read_page_locked, image, use_scanner, deskew).result()
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 460, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "/usr/local/lib/python3.13/concurrent/futures/_base.py", line 402, in __get_result
+    raise self._exception
+  File "/usr/local/lib/python3.13/concurrent/futures/thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+  File "/home/user/OCR-Scanner/src/ocr_scanner/api.py", line 294, in _read_page_locked
+    res = dict(pipe.run(to_rgb8(image)))
+               ~~~~~~~~^^^^^^^^^^^^^^^^
+  File "/home/user/OCR-Scanner/tests/test_api.py", line 457, in run
+    raise RuntimeError("out of memory")
+RuntimeError: out of memory
+_____________________________ test_printed_receipt _____________________________
+---------------------------- Captured stderr setup -----------------------------
+Loading checkpoint shards:   0%|          | 0/3 [00:00<?, ?it/s]Loading checkpoint shards: 100%|██████████| 3/3 [00:00<00:00, 31.76it/s]
+______________ test_scan_returns_text_and_one_confidence_per_line ______________
+----------------------------- Captured stderr call -----------------------------
+Loading checkpoint shards:   0%|          | 0/3 [00:00<?, ?it/s]Loading checkpoint shards:  33%|███▎      | 1/3 [00:00<00:00,  7.73it/s]Loading checkpoint shards: 100%|██████████| 3/3 [00:00<00:00, 16.90it/s]
+___________ test_a_failure_inside_detection_is_logged_not_swallowed ____________
+------------------------------ Captured log call -------------------------------
+WARNING  ocr_scanner.page:infer.py:275 Page detection failed (RuntimeError: bad quad); returning the whole image.
+Traceback (most recent call last):
+  File "/home/user/OCR-Scanner/src/ocr_scanner/page/infer.py", line 266, in scan
+    res = detect(work, model)
+  File "/home/user/OCR-Scanner/tests/test_page_scanner.py", line 327, in broken
+    raise RuntimeError("bad quad")
+RuntimeError: bad quad
+============================== slowest durations ===============================
+17.27s call     tests/test_end_to_end.py::test_cli_writes_text_and_json
+10.77s call     tests/test_end_to_end.py::test_runs_with_an_empty_home_and_no_network
+7.44s call     tests/test_end_to_end.py::test_cli_options_and_v1
+7.31s call     tests/test_end_to_end.py::test_a_page_turned_by_90_degrees_is_turned_back
+6.72s call     tests/test_api.py::test_end_to_end_on_a_generated_page
+4.94s call     tests/test_end_to_end.py::test_photo_of_a_page_finds_the_page_and_reads_it
+4.64s call     tests/test_end_to_end.py::test_the_v1_pipeline_reads_printed_text
+3.63s call     tests/test_end_to_end.py::test_scan_returns_text_and_one_confidence_per_line
+3.29s call     tests/test_end_to_end.py::test_handwriting_goes_to_the_handwriting_reader
+3.13s call     tests/test_end_to_end.py::test_printed_receipt
+2.11s call     tests/test_scanner_v2.py::test_the_environment_variable_moves_every_model_path
+1.95s call     tests/test_pipeline.py::test_the_pipeline_imports_the_page_scanner_only_when_its_stage_is_used
+1.31s setup    tests/test_end_to_end.py::test_printed_receipt
+0.98s call     tests/test_end_to_end.py::test_without_transformers_the_command_falls_back_to_v1
+0.90s call     tests/test_page_scanner.py::test_scan_keeps_transparent_and_16_bit_images_visible
+0.61s call     tests/test_page_scanner.py::test_scan_modes[color-RGB]
+0.54s setup    tests/test_end_to_end.py::test_a_page_turned_by_90_degrees_is_turned_back
+0.49s call     tests/test_page_scanner.py::test_scan_modes[bw-L]
+0.46s call     tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[detector]
+0.45s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[2026]
+0.43s call     tests/test_page_scanner.py::test_scan_finds_the_page
+0.42s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[12345]
+0.39s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[white-800x600]
+0.37s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[1]
+0.36s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[7]
+0.36s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[0]
+0.34s call     tests/test_api.py::test_a_decompression_bomb_is_too_many_pixels
+0.34s call     tests/test_pipeline.py::test_group_lines_matches_the_unlimited_reference_on_random_layouts
+0.29s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[black-1x1]
+0.29s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[grey-20x20]
+0.29s call     tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img2]
+0.28s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[white-1x1]
+0.26s call     tests/test_api.py::test_server_start_and_status_do_not_import_torch
+0.25s call     tests/test_api.py::test_capability_check_does_not_import_the_heavy_packages
+0.24s call     tests/test_page_scanner.py::test_a_failure_inside_detection_is_logged_not_swallowed
+0.24s call     tests/test_pipeline.py::test_bundled_weights_match_the_manifest
+0.23s call     tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img1]
+0.23s call     tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img0]
+0.20s call     tests/test_page_scanner.py::test_fallback_without_model
+0.20s call     tests/test_api.py::test_one_page_is_read_at_a_time
+0.20s call     tests/test_api.py::test_oversized_or_extreme_images_are_400[size2]
+0.19s call     tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[recogniser]
+0.17s call     tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[recogniser_pretrained]
+0.16s call     tests/test_end_to_end.py::test_cli_refuses_a_missing_or_unreadable_file
+0.16s call     tests/test_page_scanner.py::test_blank_guard_rejects_a_plain_surface_and_keeps_real_edges
+0.15s call     tests/test_api.py::test_bad_image_is_400[this is not an image at all-not a readable image]
+0.11s call     tests/test_pipeline.py::test_a_named_but_missing_checkpoint_raises
+0.08s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[31x400]
+0.08s call     tests/test_page_scanner.py::test_noise_guard_keeps_a_real_page_and_rejects_noise
+0.07s call     tests/test_api.py::test_oversized_or_extreme_images_are_400[size1]
+0.07s call     tests/test_page_scanner.py::test_blank_paper_photo_is_not_reported_as_a_page
+0.06s call     tests/test_scanner_v2.py::test_deskew_recovers_small_rotation[-8.0]
+0.06s call     tests/test_scanner_v2.py::test_scan_builds_the_default_scanner_once_across_threads
+0.05s call     tests/test_api.py::test_waiting_for_a_turn_times_out_as_busy
+0.03s setup    tests/test_page_scanner.py::test_scan_finds_the_page
+0.03s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-0-RGB]
+0.02s call     tests/test_end_to_end.py::test_the_installed_package_works_from_outside_the_repository
+0.02s call     tests/test_scanner_v2.py::test_deskew_recovers_small_rotation[5.0]
+0.02s call     tests/test_api.py::test_oversized_or_extreme_images_are_400[size0]
+0.02s call     tests/test_api.py::test_response_shape_and_scanner_flag
+0.02s call     tests/test_scanner_v2.py::test_deskew_leaves_straight_page_alone
+0.02s call     tests/test_scanner_v2.py::test_script_net_runs_on_a_batch
+0.01s call     tests/test_scanner_v2.py::test_masking_paints_out_a_neighbouring_line_only_when_asked
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-1-RGBA]
+0.01s teardown tests/test_end_to_end.py::test_without_transformers_the_command_falls_back_to_v1
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-1-RGB]
+0.01s teardown tests/test_api.py::test_end_to_end_on_a_generated_page
+0.01s call     tests/test_api.py::test_v1_is_used_when_v2_fails_to_load
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[1-0-RGBA]
+0.01s setup    tests/test_api.py::test_v1_is_chosen_when_v2_cannot_run[packages1-missing1-handwriting]
+0.01s setup    tests/test_api.py::test_status_reports_available_or_a_reason
+0.01s call     tests/test_page_scanner.py::test_one_distant_opaque_pixel_changes_nothing_else[to_rgb]
+0.01s call     tests/test_page_scanner.py::test_one_distant_opaque_pixel_changes_nothing_else[to_rgb8]
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-0-RGBA]
+0.01s setup    tests/test_api.py::test_bad_deskew_flag_is_400[maybe]
+0.01s call     tests/test_api.py::test_deskew_and_scanner_flags_are_per_request_with_v2
+0.01s call     tests/test_api.py::test_transparent_png_reaches_the_reader_as_dark_text_on_white
+0.01s call     tests/test_api.py::test_flags_do_not_leak_when_reading_fails
+
+(1317 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ============================
+PASSED tests/test_api.py::test_status_reports_available_or_a_reason
+PASSED tests/test_api.py::test_status_and_post_when_packages_are_missing
+PASSED tests/test_api.py::test_status_when_weights_are_missing
+PASSED tests/test_api.py::test_a_finetuned_checkpoint_needs_no_pretrained_file
+PASSED tests/test_api.py::test_an_empty_or_truncated_weights_file_is_missing[0]
+PASSED tests/test_api.py::test_an_empty_or_truncated_weights_file_is_missing[1]
+PASSED tests/test_api.py::test_an_empty_or_truncated_weights_file_is_missing[1023]
+PASSED tests/test_api.py::test_the_bundled_weights_are_found
+PASSED tests/test_api.py::test_load_failure_is_503_and_shows_in_status
+PASSED tests/test_api.py::test_server_start_and_status_do_not_import_torch
+PASSED tests/test_api.py::test_missing_image_field_is_400
+PASSED tests/test_api.py::test_bad_image_is_400[-empty]
+PASSED tests/test_api.py::test_bad_image_is_400[this is not an image at all-not a readable image]
+PASSED tests/test_api.py::test_bad_image_is_400[%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n-not a readable image]
+PASSED tests/test_api.py::test_bad_image_is_400[\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00P\x00\x00\x00<\x08\x02\x00\x00\x00~E\xaa\xdb\x00\x00\x00`IDA-not a readable image]
+PASSED tests/test_api.py::test_bad_image_is_400[data4-JPEG, PNG or WebP]
+PASSED tests/test_api.py::test_bad_scanner_flag_is_400
+PASSED tests/test_api.py::test_too_large_is_413
+PASSED tests/test_api.py::test_get_is_405_json
+PASSED tests/test_api.py::test_response_shape_and_scanner_flag
+PASSED tests/test_api.py::test_one_page_is_read_at_a_time
+PASSED tests/test_api.py::test_end_to_end_on_a_generated_page
+PASSED tests/test_api.py::test_unavailable_is_answered_before_the_image_is_decoded
+PASSED tests/test_api.py::test_oversized_or_extreme_images_are_400[size0]
+PASSED tests/test_api.py::test_oversized_or_extreme_images_are_400[size1]
+PASSED tests/test_api.py::test_oversized_or_extreme_images_are_400[size2]
+PASSED tests/test_api.py::test_oversized_or_extreme_images_are_400[size3]
+PASSED tests/test_api.py::test_busy_is_503_with_retry_after_when_too_many_wait
+PASSED tests/test_api.py::test_waiting_for_a_turn_times_out_as_busy
+PASSED tests/test_api.py::test_a_load_failure_is_retried_after_a_while
+PASSED tests/test_api.py::test_v2_flags_and_preprocessing_reach_the_response
+PASSED tests/test_api.py::test_v1_defaults_for_flags_and_preprocessing
+PASSED tests/test_api.py::test_deskew_and_scanner_flags_are_per_request_with_v2
+PASSED tests/test_api.py::test_flags_do_not_leak_when_reading_fails
+PASSED tests/test_api.py::test_deskew_with_v1_is_accepted_and_reported_as_not_applied
+PASSED tests/test_api.py::test_bad_deskew_flag_is_400[maybe]
+PASSED tests/test_api.py::test_bad_deskew_flag_is_400[2]
+PASSED tests/test_api.py::test_bad_deskew_flag_is_400[-1]
+PASSED tests/test_api.py::test_bad_deskew_flag_is_400[yes please]
+PASSED tests/test_api.py::test_v2_is_chosen_when_its_package_and_files_are_there
+PASSED tests/test_api.py::test_v1_is_chosen_when_v2_cannot_run[packages0-missing0-ocr-scanner[handwriting]]
+PASSED tests/test_api.py::test_v1_is_chosen_when_v2_cannot_run[packages1-missing1-handwriting]
+PASSED tests/test_api.py::test_v1_is_chosen_when_v2_cannot_run[packages2-missing2-orientation, printed / handwritten routing]
+PASSED tests/test_api.py::test_v1_is_used_when_v2_fails_to_load
+PASSED tests/test_api.py::test_both_pipelines_failing_is_503
+PASSED tests/test_api.py::test_status_when_unavailable_still_reports_the_pipeline
+PASSED tests/test_api.py::test_capability_check_does_not_import_the_heavy_packages
+PASSED tests/test_api.py::test_transparent_png_reaches_the_reader_as_dark_text_on_white
+PASSED tests/test_api.py::test_16_bit_grey_png_is_scaled_not_clamped
+PASSED tests/test_api.py::test_tiny_images_are_400[size0]
+PASSED tests/test_api.py::test_tiny_images_are_400[size1]
+PASSED tests/test_api.py::test_tiny_images_are_400[size2]
+PASSED tests/test_api.py::test_tiny_images_are_400[size3]
+PASSED tests/test_api.py::test_tiny_images_are_400[size4]
+PASSED tests/test_api.py::test_smallest_accepted_image
+PASSED tests/test_api.py::test_a_unit_without_its_own_number_gets_the_numbers_warning
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Metformin SOO my-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Warfarin B my-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Total 9.00-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Omeprazole mg-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Insulin Il units-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Insulin Io units-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Insulin So units-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[So my doctor said to continue-False]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[So units were checked twice-False]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[So units given-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[So units subcutaneously-True]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[Ask Bo my pharmacist-False]
+PASSED tests/test_api.py::test_v1_lines_get_the_per_line_decision_with_the_script_unknown[see overleaf-False]
+PASSED tests/test_api.py::test_the_misread_digit_check_ships_on_with_one_switch
+PASSED tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-0-RGB]
+PASSED tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-0-RGBA]
+PASSED tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[1-0-RGB]
+PASSED tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[1-0-RGBA]
+PASSED tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-1-RGB]
+PASSED tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-1-RGBA]
+PASSED tests/test_api.py::test_the_app_request_runs_without_the_page_scanner_stage
+PASSED tests/test_api.py::test_models_are_loaded_and_run_on_one_worker_thread
+PASSED tests/test_api.py::test_errors_on_the_worker_thread_reach_the_caller
+PASSED tests/test_api.py::test_a_decompression_bomb_is_too_many_pixels
+PASSED tests/test_api.py::test_pillows_pixel_limit_is_too_many_pixels[3000]
+PASSED tests/test_api.py::test_pillows_pixel_limit_is_too_many_pixels[1000]
+PASSED tests/test_api.py::test_deskew_is_applied_only_when_the_page_was_turned
+PASSED tests/test_api.py::test_file_size_of_a_stream_that_cannot_seek_keeps_the_bytes
+PASSED tests/test_end_to_end.py::test_printed_receipt
+PASSED tests/test_end_to_end.py::test_a_page_turned_by_90_degrees_is_turned_back
+PASSED tests/test_end_to_end.py::test_handwriting_goes_to_the_handwriting_reader
+PASSED tests/test_end_to_end.py::test_photo_of_a_page_finds_the_page_and_reads_it
+PASSED tests/test_end_to_end.py::test_scan_returns_text_and_one_confidence_per_line
+PASSED tests/test_end_to_end.py::test_the_v1_pipeline_reads_printed_text
+PASSED tests/test_end_to_end.py::test_cli_writes_text_and_json
+PASSED tests/test_end_to_end.py::test_cli_options_and_v1
+PASSED tests/test_end_to_end.py::test_cli_refuses_a_missing_or_unreadable_file
+PASSED tests/test_end_to_end.py::test_runs_with_an_empty_home_and_no_network
+PASSED tests/test_end_to_end.py::test_without_transformers_the_command_falls_back_to_v1
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[Metformin 5OOmg]
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[Metformin 5OO mg]
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[(5OOmg),]
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[Dose O.5mL]
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[Levothyroxine 5Omcg;]
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[Insulin 1Ounits]
+PASSED tests/test_joined_dose.py::test_lookalike_quantity_before_known_unit[Dose Z.Smg]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[ID5OOmg]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[5OOmgRef]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[RX-5OOmg]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[5OOmg_17]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[5OOmetrics]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[500mg]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[0.5mL]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[10units]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[5OO]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[Blog]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[Solo]
+PASSED tests/test_joined_dose.py::test_valid_quantities_words_and_identifiers_are_quiet[Soil]
+PASSED tests/test_joined_dose.py::test_alternate_joined_reading_keeps_the_displayed_text[printed_text-printed]
+PASSED tests/test_joined_dose.py::test_alternate_joined_reading_keeps_the_displayed_text[printed_text-handwritten]
+PASSED tests/test_joined_dose.py::test_alternate_joined_reading_keeps_the_displayed_text[handwriting_text-printed]
+PASSED tests/test_joined_dose.py::test_alternate_joined_reading_keeps_the_displayed_text[handwriting_text-handwritten]
+PASSED tests/test_joined_dose.py::test_api_preserves_joined_readings_and_each_paths_warning_policy[Metformin 5OOmg-True]
+PASSED tests/test_joined_dose.py::test_api_preserves_joined_readings_and_each_paths_warning_policy[Dose Z.Smg-False]
+PASSED tests/test_page_scanner.py::test_corner_error_is_order_invariant
+PASSED tests/test_page_scanner.py::test_scan_finds_the_page
+PASSED tests/test_page_scanner.py::test_scan_modes[color-RGB]
+PASSED tests/test_page_scanner.py::test_scan_modes[bw-L]
+PASSED tests/test_page_scanner.py::test_scan_rejects_bad_mode
+PASSED tests/test_page_scanner.py::test_fallback_without_model
+PASSED tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img0]
+PASSED tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img1]
+PASSED tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img2]
+PASSED tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[white-800x600]
+PASSED tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[white-1x1]
+PASSED tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[black-1x1]
+PASSED tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[31x400]
+PASSED tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[grey-20x20]
+PASSED tests/test_page_scanner.py::test_no_page_on_uniform_noise[2026]
+PASSED tests/test_page_scanner.py::test_no_page_on_uniform_noise[0]
+PASSED tests/test_page_scanner.py::test_no_page_on_uniform_noise[1]
+PASSED tests/test_page_scanner.py::test_no_page_on_uniform_noise[7]
+PASSED tests/test_page_scanner.py::test_no_page_on_uniform_noise[12345]
+PASSED tests/test_page_scanner.py::test_tiny_image_is_rejected_before_the_quad_fit
+PASSED tests/test_page_scanner.py::test_noise_guard_keeps_a_real_page_and_rejects_noise
+PASSED tests/test_page_scanner.py::test_blank_guard_rejects_a_plain_surface_and_keeps_real_edges
+PASSED tests/test_page_scanner.py::test_blank_paper_photo_is_not_reported_as_a_page
+PASSED tests/test_page_scanner.py::test_to_rgb_composites_transparency_on_white
+PASSED tests/test_page_scanner.py::test_to_rgb_keeps_the_colour_of_partly_transparent_pixels
+PASSED tests/test_page_scanner.py::test_one_distant_opaque_pixel_changes_nothing_else[to_rgb]
+PASSED tests/test_page_scanner.py::test_one_distant_opaque_pixel_changes_nothing_else[to_rgb8]
+PASSED tests/test_page_scanner.py::test_antialiased_text_keeps_its_contrast
+PASSED tests/test_page_scanner.py::test_semi_transparent_overlay_keeps_its_content
+PASSED tests/test_page_scanner.py::test_cut_out_and_16_bit_grey_are_unchanged
+PASSED tests/test_page_scanner.py::test_direct_input_and_upload_convert_transparency_the_same
+PASSED tests/test_page_scanner.py::test_to_rgb_scales_16_bit_and_keeps_negative_floats
+PASSED tests/test_page_scanner.py::test_scan_keeps_transparent_and_16_bit_images_visible
+PASSED tests/test_page_scanner.py::test_colour_enhance_leaves_a_blank_page_white
+PASSED tests/test_page_scanner.py::test_a_failure_inside_detection_is_logged_not_swallowed
+PASSED tests/test_pipeline.py::test_group_lines_orders_top_to_bottom_left_to_right
+PASSED tests/test_pipeline.py::test_group_lines_keeps_a_small_word_on_its_line_and_handles_empty
+PASSED tests/test_pipeline.py::test_split_segments_at_wide_gaps
+PASSED tests/test_pipeline.py::test_group_lines_with_many_small_boxes_between_two_words_of_a_line
+PASSED tests/test_pipeline.py::test_group_lines_matches_the_unlimited_reference_on_random_layouts
+PASSED tests/test_pipeline.py::test_group_lines_column_split_is_opt_in
+PASSED tests/test_pipeline.py::test_scanner_crop_is_used_only_when_safe
+PASSED tests/test_pipeline.py::test_scanner_crop_threshold_is_the_scanners_own
+PASSED tests/test_pipeline.py::test_inside_quad_is_the_same_for_both_windings[clockwise]
+PASSED tests/test_pipeline.py::test_inside_quad_is_the_same_for_both_windings[counter-clockwise]
+PASSED tests/test_pipeline.py::test_transparent_background_becomes_white
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[Ramipril 2.5mg once a day]
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[take two tabs nocte]
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[Hb 13.5 g/dL]
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[sats 97%]
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[5 mmol]
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[one puff prn]
+PASSED tests/test_pipeline.py::test_lines_with_numbers_or_units_are_found[Digoxin 62.5 mcg]
+PASSED tests/test_pipeline.py::test_plain_text_lines_are_not_flagged[]
+PASSED tests/test_pipeline.py::test_plain_text_lines_are_not_flagged[Review in clinic]
+PASSED tests/test_pipeline.py::test_plain_text_lines_are_not_flagged[Dr Meera Lang]
+PASSED tests/test_pipeline.py::test_plain_text_lines_are_not_flagged[no known allergies]
+PASSED tests/test_pipeline.py::test_plain_text_lines_are_not_flagged[morning walk]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Mehta OD Clinic, Station Road]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Dr L Example]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[G Sample, Pharmacist]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Department of Mol Biology]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Tab Pharmacy, High Street]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Caps and gowns must be worn]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[IU Health partner clinic]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Prn as directed by the doctor]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[BD Diagnostics Ltd]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Mane Street Surgery]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Name: L Sample]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[ML Sample]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Dl Sample]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Initials: A G]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[TDS Medical Group]
+PASSED tests/test_pipeline.py::test_unit_like_words_without_a_number_are_not_flagged[Test Result Units Reference range]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[1 tab od]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[l tab od]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[InSulin O Units]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[Insulin glargine IZ Units]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[lnsulin lO Units]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[Morphine S ML]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[5 ML]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[ten units]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[Omeprazole mg]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[Dose in mL]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[Hb in g/dL]
+PASSED tests/test_pipeline.py::test_units_next_to_a_number_or_in_their_usual_case_are_flagged[Na in mmol/L]
+PASSED tests/test_pipeline.py::test_a_unit_without_its_number_is_a_lost_number
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[1. Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Omeprazole mg for 7 days-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Omeprazole mg x 30 days-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Amlodipine 5 mg and Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Omeprazole mg, Amlodipine 5 mg-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[2) Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[InSulin O Units-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Insulin lO Units at 8 pm-True]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[1. Omeprazole 20 mg-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Omeprazole 20 mg for 7 days-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Ramipril 2.5 mg-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Ramipril .5 mg-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Ramipril 0.5 mg-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Ramipril 2.5mg once a day-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Paracetamol 1-2 tabs-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[1 tab od-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Sodium 139 mmol/L-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Haemoglobin 13.2 g/dL 12.0-15.5-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[1. Tab Amlodipine 5 mg OD x 30 days-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Syrup 125 mg/5 ml-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[Paracetamol 500 mg as needed prn-False]
+PASSED tests/test_pipeline.py::test_each_unit_needs_its_own_quantity[BP 120/80 mmHg-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[1. Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Omeprazole mg for 7 days-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Omeprazole mg x 30 days-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Amlodipine 5 mg and Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Omeprazole mg, Amlodipine 5 mg-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[2) Omeprazole mg-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[InSulin O Units-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Insulin lO Units at 8 pm-True]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[1. Omeprazole 20 mg-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Omeprazole 20 mg for 7 days-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Ramipril 2.5 mg-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Ramipril .5 mg-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Ramipril 0.5 mg-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Ramipril 2.5mg once a day-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Paracetamol 1-2 tabs-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[1 tab od-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Sodium 139 mmol/L-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Haemoglobin 13.2 g/dL 12.0-15.5-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[1. Tab Amlodipine 5 mg OD x 30 days-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Syrup 125 mg/5 ml-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[Paracetamol 500 mg as needed prn-False]
+PASSED tests/test_pipeline.py::test_printed_line_warning_follows_its_own_quantity[BP 120/80 mmHg-False]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Take one tablet at night]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Take two tablets twice daily]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Half a tablet in the morning]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[One puff when needed]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Two drops in each eye tds]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Eye drops nocte]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Apply the cream bd]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Salbutamol inhaler prn]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Paracetamol tablets as needed]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Bo Tab and Sons Chemists]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Paracetamol 500 mg two tablets]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[tab Metformin 500 mg]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[cap Omeprazole 20 mg]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[1. tab Ramipril 2.5 mg]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[tabs Paracetamol 1 g prn]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Glucose (mmol/L) 5.4]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Glucose mmol/L 5.4]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Haemoglobin (g/dL) 13.2]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Potassium mmol/L 4.2 3.5-5.0]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Test (units) Result Reference range]
+PASSED tests/test_pipeline.py::test_counts_frequencies_forms_and_lab_columns_are_not_lost_numbers[Test Units Result]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Omeprazole mg]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[1. Omeprazole mg]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Amlodipine 5 mg and Omeprazole mg]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Omeprazole mg, Amlodipine 5 mg]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Omeprazole mg for 7 days]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Omeprazole mg 7 days]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Omeprazole mg 1 tab od]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Omeprazole mg x 14 days]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[InSulin O Units]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Take tab nocte]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Amitriptyline nocte]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Bisoprolol od]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Paracetamol prn]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Paracetamol g prn]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Amitriptyline mg nocte]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[tab Metformin mg]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Glucose (mmol/L)]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Glucose mmol/L S.4]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Haemoglobin (g/dL) l3.2]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Ferritin (ug/L) 4S]
+PASSED tests/test_pipeline.py::test_doses_that_are_gone_are_still_lost_numbers[Haemoglobin 11.8 q/dL]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Levothyroxine 50 mcq OD-True]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Lactulose 10 mI bd-True]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Haemoglobin 11.8 q/dL-True]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Metformin 500 my bd-True]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Atorvastatin 20 rng-True]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Levothyroxine 50 mcg OD-False]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Lactulose 10 mL bd-False]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Haemoglobin 11.8 g/dL-False]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[Since 2019 my blood pressure is fine-False]
+PASSED tests/test_pipeline.py::test_misread_units_after_digits_only_with_the_option[In 2024 my dose was reduced-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Metformin SOO my-True]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Warfarin B my-True]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Levothyroxine SO mcq-True]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Ramipril Z.S my-True]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[So my doctor said to continue-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Ask Bo my pharmacist-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Bo Tab and Sons Chemists-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[OBS stable overnight-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[ZOO Road Pharmacy-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Is my dose right-False]
+PASSED tests/test_pipeline.py::test_capitalised_names_are_not_misread_numbers[Boss my manager-False]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_without_a_vowel_are_misread_numbers[Insulin Il units]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_without_a_vowel_are_misread_numbers[Insulin Sl units]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_without_a_vowel_are_misread_numbers[Insulin Ill units]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_without_a_vowel_are_misread_numbers[Metformin Bl mg]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_with_o_before_a_unit_are_misread_numbers[Insulin Io units]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_with_o_before_a_unit_are_misread_numbers[Insulin Zo units]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_with_o_before_a_unit_are_misread_numbers[Insulin So units]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_with_o_before_a_unit_are_misread_numbers[Aspirin Bo mg]
+PASSED tests/test_pipeline.py::test_capitalised_look_alikes_with_o_before_a_unit_are_misread_numbers[Insulin Io units at night]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[Bo Tab and Sons Chemists]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[So my doctor said to continue]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[Ask Bo my pharmacist]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[Timolol OS drops]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[Latanoprost OS nocte]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[Eye drops nocte]
+PASSED tests/test_pipeline.py::test_capitalised_words_before_a_name_or_word_stay_clean[So tablets were stopped]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units were checked twice-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So tablets were stopped-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So my doctor said to continue-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Io Health Clinic-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Zo Pharmacy-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So drops are not needed-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So caps must be worn-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Insulin Io units-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Insulin Zo units-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Insulin So units-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Insulin Io units at night-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Insulin Il units-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Io units at night-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units are counted at the pharmacy-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units given-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units subcutaneously-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[Zo mg daily-True]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units should be checked-False]
+PASSED tests/test_pipeline.py::test_a_capitalised_word_that_starts_a_sentence_is_not_a_misread_number[So units insulin given-True]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Analyte (mmol/L)-False]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Test Result Units Reference range-False]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Result (mmol/L) Reference range-False]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Test (units)-False]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Result mmol/L-True]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Value (mg)-True]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Reference range mmol/L-True]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Glucose Result mmol/L-True]
+PASSED tests/test_pipeline.py::test_unit_headers_need_a_column_name_or_columns_on_both_sides[Glucose (mmol/L)-True]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Salbutamol puffs prn-True]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Salbutamol tabs bd-True]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Paracetamol tablets as needed-False]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Eye drops nocte-False]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Ear drops bd-False]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Analyte (mmol/L)-False]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Test Units Result-False]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Glucose (mmol/L)-True]
+PASSED tests/test_pipeline.py::test_plural_counts_and_unit_headers[Potassium mmol/L-True]
+PASSED tests/test_pipeline.py::test_look_alike_words_are_words_except_in_capitals_before_a_dose_unit[Timolol OS drops-False]
+PASSED tests/test_pipeline.py::test_look_alike_words_are_words_except_in_capitals_before_a_dose_unit[Timolol OS drops bd-False]
+PASSED tests/test_pipeline.py::test_look_alike_words_are_words_except_in_capitals_before_a_dose_unit[Apply to OS-False]
+PASSED tests/test_pipeline.py::test_look_alike_words_are_words_except_in_capitals_before_a_dose_unit[Levothyroxine SO mcq-True]
+PASSED tests/test_pipeline.py::test_look_alike_words_are_words_except_in_capitals_before_a_dose_unit[Warfarin SO mg-True]
+PASSED tests/test_pipeline.py::test_misread_digits_are_looked_for_in_every_reading_when_asked[a-0]
+PASSED tests/test_pipeline.py::test_misread_digits_are_looked_for_in_every_reading_when_asked[b-0]
+PASSED tests/test_pipeline.py::test_misread_digits_are_looked_for_in_every_reading_when_asked[b-1]
+PASSED tests/test_pipeline.py::test_misread_digits_are_looked_for_in_every_reading_when_asked[c-0]
+PASSED tests/test_pipeline.py::test_misread_digits_are_looked_for_in_every_reading_when_asked[c-1]
+PASSED tests/test_pipeline.py::test_confirm_numbers_coverage[ln0-True]
+PASSED tests/test_pipeline.py::test_confirm_numbers_coverage[ln1-True]
+PASSED tests/test_pipeline.py::test_confirm_numbers_coverage[ln2-False]
+PASSED tests/test_pipeline.py::test_confirm_numbers_coverage[ln3-False]
+PASSED tests/test_pipeline.py::test_confirm_numbers_coverage[ln4-False]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[Metformin SOO my twice daily-True]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[Atorvastatin ZO mg at night-True]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[Ramipril Z.S my-True]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[Metformin 500 mg-False]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[So my doctor said to continue-False]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[Mehta OD Clinic-False]
+PASSED tests/test_pipeline.py::test_digits_misread_as_letters_before_a_unit[Dr L Example-False]
+PASSED tests/test_pipeline.py::test_pipeline_load_takes_checkpoints_from_model_root
+PASSED tests/test_pipeline.py::test_scanner_model_is_looked_up_in_model_root
+PASSED tests/test_pipeline.py::test_the_pipeline_imports_the_page_scanner_only_when_its_stage_is_used
+PASSED tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[detector]
+PASSED tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[recogniser]
+PASSED tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[recogniser_pretrained]
+PASSED tests/test_pipeline.py::test_a_named_but_missing_checkpoint_raises
+PASSED tests/test_pipeline.py::test_bundled_weights_match_the_manifest
+PASSED tests/test_scanner_v2.py::test_upright_undoes_counter_clockwise_turns[0]
+PASSED tests/test_scanner_v2.py::test_upright_undoes_counter_clockwise_turns[1]
+PASSED tests/test_scanner_v2.py::test_upright_undoes_counter_clockwise_turns[2]
+PASSED tests/test_scanner_v2.py::test_upright_undoes_counter_clockwise_turns[3]
+PASSED tests/test_scanner_v2.py::test_letterbox_is_square_and_keeps_content_centred
+PASSED tests/test_scanner_v2.py::test_logits_k_maps_doctr_classes_to_quarter_turns
+PASSED tests/test_scanner_v2.py::test_deskew_recovers_small_rotation[-8.0]
+PASSED tests/test_scanner_v2.py::test_deskew_recovers_small_rotation[5.0]
+PASSED tests/test_scanner_v2.py::test_deskew_leaves_straight_page_alone
+PASSED tests/test_scanner_v2.py::test_flip_margin_sign_follows_recogniser_confidence
+PASSED tests/test_scanner_v2.py::test_script_prep_shape_and_range
+PASSED tests/test_scanner_v2.py::test_script_net_runs_on_a_batch
+PASSED tests/test_scanner_v2.py::test_rect_crop_of_axis_aligned_box
+PASSED tests/test_scanner_v2.py::test_prep_line_returns_grey_rgb_of_same_size
+PASSED tests/test_scanner_v2.py::test_prep_line_preserves_white_paper_with_sparse_ink
+PASSED tests/test_scanner_v2.py::test_to_rgb_scales_16_bit_grey
+PASSED tests/test_scanner_v2.py::test_scanner_refuses_lexicon_correction
+PASSED tests/test_scanner_v2.py::test_rect_crop_keeps_a_narrow_single_word_upright
+PASSED tests/test_scanner_v2.py::test_rect_crop_turns_a_tilted_line_horizontal[-30]
+PASSED tests/test_scanner_v2.py::test_rect_crop_turns_a_tilted_line_horizontal[-8]
+PASSED tests/test_scanner_v2.py::test_rect_crop_turns_a_tilted_line_horizontal[0]
+PASSED tests/test_scanner_v2.py::test_rect_crop_turns_a_tilted_line_horizontal[12]
+PASSED tests/test_scanner_v2.py::test_rect_crop_turns_a_tilted_line_horizontal[40]
+PASSED tests/test_scanner_v2.py::test_masking_paints_out_a_neighbouring_line_only_when_asked
+PASSED tests/test_scanner_v2.py::test_dash_line_keeps_the_printed_reading
+PASSED tests/test_scanner_v2.py::test_rule_line_crop_is_recognised_from_its_ink
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line0-True]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line1-True]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line2-True]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line3-True]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line4-False]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line5-True]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line6-True]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_looks_at_every_reading[line7-False]
+PASSED tests/test_scanner_v2.py::test_printed_lines_are_flagged_only_when_a_number_looks_lost[Haemoglobin 13.2 g/dL 12.0-15.5-False-False]
+PASSED tests/test_scanner_v2.py::test_printed_lines_are_flagged_only_when_a_number_looks_lost[1. Tab Amlodipine 5 mg OD x 30 days-False-False]
+PASSED tests/test_scanner_v2.py::test_printed_lines_are_flagged_only_when_a_number_looks_lost[Omeprazole mg-True-True]
+PASSED tests/test_scanner_v2.py::test_printed_lines_are_flagged_only_when_a_number_looks_lost[Insulin glargine IZ Units-True-True]
+PASSED tests/test_scanner_v2.py::test_printed_lines_are_flagged_only_when_a_number_looks_lost[Metformin SOO my twice daily-False-True]
+PASSED tests/test_scanner_v2.py::test_printed_lines_are_flagged_only_when_a_number_looks_lost[Mehta OD Clinic, Station Road-False-False]
+PASSED tests/test_scanner_v2.py::test_scanner_keeps_dashes_and_flags_lost_digits
+PASSED tests/test_scanner_v2.py::test_scanner_gives_printed_numbers_the_quieter_flag[True]
+PASSED tests/test_scanner_v2.py::test_scanner_gives_printed_numbers_the_quieter_flag[False]
+PASSED tests/test_scanner_v2.py::test_confirm_numbers_keeps_its_old_call_and_takes_the_option_by_name
+PASSED tests/test_scanner_v2.py::test_scanner_looks_for_misread_digits_in_every_reading_when_asked[False]
+PASSED tests/test_scanner_v2.py::test_scanner_looks_for_misread_digits_in_every_reading_when_asked[True]
+PASSED tests/test_scanner_v2.py::test_handwriting_beam_width_is_an_option_and_greedy_by_default
+PASSED tests/test_scanner_v2.py::test_scanner_checks_misread_digits_by_default_and_can_be_told_not_to
+PASSED tests/test_scanner_v2.py::test_route_share_keeps_the_classifier_dtype_at_the_threshold
+PASSED tests/test_scanner_v2.py::test_route_share_controls
+PASSED tests/test_scanner_v2.py::test_shipped_selection_keeps_a_blood_pressure_reading
+PASSED tests/test_scanner_v2.py::test_word_line_indices_follow_the_lines_left_after_empty_ones_are_dropped
+PASSED tests/test_scanner_v2.py::test_drop_empty_lines_keeps_words_without_a_line
+PASSED tests/test_scanner_v2.py::test_choose_reading_prefers_a_reading_over_an_empty_one[Ramipril 2.5 mg-0.4--0.95-False]
+PASSED tests/test_scanner_v2.py::test_choose_reading_prefers_a_reading_over_an_empty_one[-0.9-Ramipril 2.5 mg-0.3-True]
+PASSED tests/test_scanner_v2.py::test_choose_reading_prefers_a_reading_over_an_empty_one[   -0.9-call the bank-0.3-True]
+PASSED tests/test_scanner_v2.py::test_choose_reading_prefers_a_reading_over_an_empty_one[Ramipril 2.5 mg-0.4-Ramipril 25 mg-0.95-True]
+PASSED tests/test_scanner_v2.py::test_choose_reading_prefers_a_reading_over_an_empty_one[Ramipril 2.5 mg-0.96-Ramipril 25 mg-0.95-False]
+PASSED tests/test_scanner_v2.py::test_an_empty_printed_reading_still_keeps_a_rule_line
+PASSED tests/test_scanner_v2.py::test_scan_builds_the_default_scanner_once_across_threads
+PASSED tests/test_scanner_v2.py::test_model_files_default_to_the_repository_paths
+PASSED tests/test_scanner_v2.py::test_the_environment_variable_moves_every_model_path
+PASSED tests/test_scanner_v2.py::test_scanner_loads_every_model_from_model_root
+PASSED tests/test_scanner_v2.py::test_handwriting_reader_looks_in_model_root
+FAILED tests/test_end_to_end.py::test_the_installed_package_works_from_outside_the_repository
+
+real	1m42.878s
+user	2m16.735s
+sys	0m34.503s

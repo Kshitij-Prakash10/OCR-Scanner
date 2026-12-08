@@ -1,0 +1,12 @@
+degradation,n,mean_cer_vs_clean,max_cer_vs_clean,worst_page,mean_cer_vs_gt_6pages,clean_cer_vs_gt_same,mean_word_recall,clean_word_recall,quarter_turns_nonzero,scanner_used,violations
+perspective_dark_bg,8,0.0949,0.6319,funsd_15,0.0973,0.1033,0.8471,0.8194,0,4,0
+blur_r1.5,8,0.1757,0.6624,funsd_0,0.1057,0.1033,0.6913,0.8194,0,0,0
+blur_r3,8,0.3491,0.8942,funsd_15,0.2014,0.1033,0.504,0.8194,0,0,0
+jpeg_q10,8,0.0592,0.2698,funsd_15,0.1089,0.1033,0.7943,0.8194,0,0,0
+salt_pepper_5pct,8,0.1647,0.3,sample_printed_receipt,0.2292,0.1033,0.3621,0.8194,0,0,0
+downscale_50pct,8,0.1107,0.4203,funsd_15,0.1072,0.1033,0.73,0.8194,0,0,0
+downscale_25pct,8,0.3229,0.935,funsd_15,0.172,0.1033,0.5235,0.8194,0,0,0
+upscale_6000px,8,0.0197,0.1111,funsd_15,0.1043,0.1033,0.8169,0.8194,0,0,0
+low_contrast,8,0.0316,0.1209,funsd_15,0.1099,0.1033,0.8304,0.8194,0,0,0
+inverted,8,0.0314,0.1451,funsd_15,0.1036,0.1033,0.8445,0.8194,0,0,0
+shadow,8,0.0028,0.0074,sroie_0,0.1035,0.1033,0.8147,0.8194,0,0,0

@@ -1,0 +1,85 @@
+font,gt,hyp,cer,numbers_exact,any_handwritten,routed,confirm_any,has_numbers_any,line_confs
+printed:DejaVuSans,Metformin 500 mg,P 0 1 C -,0.875,False,True,True,True,True,"[0.184, 0.909, 0.33, 0.916, 0.967]"
+printed:DejaVuSans,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,False,False,False,True,[0.95]
+printed:DejaVuSans,Vitamin D 1000 IU,8 - - 1 - -,0.7647,False,True,True,True,True,"[0.999, 0.99, 0.946, 0.33, 0.879, 0.669]"
+printed:DejaVuSans,0.5 mg,5 C,0.6667,False,False,False,False,True,"[0.967, 0.601]"
+printed:DejaVuSans,50 mcg,5 - C,0.6667,False,False,False,False,True,"[0.816, 0.224, 0.825]"
+printed:DejaVuSans,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,False,False,False,True,[0.852]
+printed:DejaVuSans,Take 1 tab at night,- @ @ - % (,0.7895,False,False,True,True,True,"[0.994, 0.275, 0.784, 1.0, 0.519, 0.927]"
+printed:DejaVuSans,Omeprazole mg,J - E @ 2 -,0.9231,False,False,False,False,True,"[0.239, 0.99, 0.979, 0.992, 0.426]"
+printed:DejaVuSans,Metformin SOO my,- E S,0.875,True,False,True,True,False,"[0.946, 0.914, 0.998]"
+printed:DejaVuSans,50 mcq,5 (,0.6667,False,False,False,False,True,"[0.816, 0.324]"
+printed:DejaVuSans,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,False,False,False,True,[0.952]
+printed:DejaVuSans,Warfarin 2.5 mg,8 - 1 1,0.8667,False,True,True,True,True,"[0.173, 0.344, 0.33, 0.608]"
+printed:LiberationSerif,Metformin 500 mg,P 5 C - -,0.875,False,False,True,True,True,"[0.367, 0.963, 0.554, 0.992, 0.526]"
+printed:LiberationSerif,Amoxicillin 250mg 3x daily,a 6 1,0.9231,False,False,True,True,True,"[0.638, 0.668, 0.97]"
+printed:LiberationSerif,Vitamin D 1000 IU,- 8 - - - L,0.8235,False,False,True,True,True,"[0.885, 0.706, 0.982, 0.981, 0.996, 0.88]"
+printed:LiberationSerif,0.5 mg,O0 LO,0.8333,False,False,False,False,True,"[0.583, 0.9]"
+printed:LiberationSerif,50 mcg,50 - mcg,0.3333,True,False,False,True,True,[0.732]
+printed:LiberationSerif,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,False,False,False,True,[0.874]
+printed:LiberationSerif,Take 1 tab at night,- 5 2 - - I a,0.7895,False,True,True,True,True,"[1.0, 0.555, 0.642, 0.992, 0.884, 0.354]"
+printed:LiberationSerif,Omeprazole mg,Omeprazole mg,0.0,True,False,False,True,True,[0.978]
+printed:LiberationSerif,Metformin SOO my,E 8 S - L -,0.875,False,False,True,True,True,"[0.578, 0.994, 0.978, 0.985, 0.932]"
+printed:LiberationSerif,50 mcq,- - LO,1.0,False,False,False,False,False,"[0.998, 0.982, 0.899]"
+printed:LiberationSerif,Aspirin 75 mg once daily,- 5 & -,0.8333,False,False,True,True,True,"[0.545, 0.952, 0.75, 0.834]"
+printed:LiberationSerif,Warfarin 2.5 mg,. N 5 - I,0.8667,False,False,False,False,True,"[0.994, 0.992, 0.984, 0.499, 0.936]"
+hand:Caveat,Metformin 500 mg,Metformin 500 mg,0.0,True,True,True,True,True,[0.961]
+hand:Caveat,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,False,True,True,True,[0.84]
+hand:Caveat,Vitamin D 1000 IU,- - - - S 3,0.8235,False,False,True,True,True,"[0.694, 0.965, 0.561, 0.934, 0.997, 0.404]"
+hand:Caveat,0.5 mg,2 S 5,0.8333,False,False,True,True,True,"[0.676, 0.505, 0.553]"
+hand:Caveat,50 mcg,U - S & 5,1.3333,False,False,True,True,True,"[0.384, 0.64, 0.339, 0.793, 0.553]"
+hand:Caveat,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.908]
+hand:Caveat,Take 1 tab at night,Take 1 tab at night,0.0,True,True,True,True,True,[0.972]
+hand:Caveat,Omeprazole mg,Omeprazole mg,0.0,True,False,True,True,True,[0.803]
+hand:Caveat,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.935]
+hand:Caveat,50 mcq,S & 5,0.8333,False,False,True,True,True,"[0.589, 0.793, 0.866]"
+hand:Caveat,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.957]
+hand:Caveat,Warfarin 2.5 mg,Warfarin 2.5 mg,0.0,True,True,True,True,True,[0.845]
+hand:IndieFlower,Metformin 500 mg,E 8 - L ),0.875,False,False,False,False,True,"[0.58, 0.414, 0.44, 0.313, 0.994]"
+hand:IndieFlower,Amoxicillin 250mg 3x daily,Amoxicillin 2 5omg 3x daily,0.0769,False,True,True,True,True,[0.792]
+hand:IndieFlower,Vitamin D 1000 IU,- 8 A - 8,0.8235,False,False,True,True,True,"[0.988, 0.711, 0.874, 0.639, 0.694]"
+hand:IndieFlower,0.5 mg,- C S . -,1.3333,False,False,False,False,False,"[0.998, 0.29, 0.558, 0.839, 1.0]"
+hand:IndieFlower,50 mcg,- 1 C E . 5,1.6667,False,True,True,True,True,"[0.129, 0.33, 0.838, 0.463, 0.892, 0.729]"
+hand:IndieFlower,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.942]
+hand:IndieFlower,Take 1 tab at night,@ 8 - / Q - O - -,0.7895,False,True,True,True,True,"[0.817, 0.546, 0.807, 0.978, 0.751, 0.609, 0.998]"
+hand:IndieFlower,Omeprazole mg,E 8 - 8 0 E 1,1.0,False,True,True,True,True,"[0.461, 0.585, 0.751, 0.473, 0.733, 0.66, 0.402]"
+hand:IndieFlower,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.916]
+hand:IndieFlower,50 mcq,- - E 1 5,1.3333,False,True,True,True,True,"[0.334, 0.977, 0.504, 0.323, 0.729]"
+hand:IndieFlower,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.982]
+hand:IndieFlower,Warfarin 2.5 mg,E 3 - C 4 9,0.8667,False,True,True,True,True,"[0.415, 0.725, 0.634, 0.426, 0.873, 0.647]"
+hand:Kalam,Metformin 500 mg,- - - -,0.875,False,False,False,False,False,"[0.127, 0.977, 0.837, 0.768]"
+hand:Kalam,Amoxicillin 250mg 3x daily,4 -,0.9615,False,True,True,True,True,"[0.306, 0.884]"
+hand:Kalam,Vitamin D 1000 IU,- 8,0.9412,False,False,False,False,True,"[0.997, 0.805]"
+hand:Kalam,0.5 mg,- - L /,1.0,False,False,False,False,False,"[0.743, 0.878, 0.636]"
+hand:Kalam,50 mcg,- - S / V 2,1.6667,False,False,False,False,True,"[0.896, 0.984, 0.691, 0.996, 0.598]"
+hand:Kalam,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.937]
+hand:Kalam,Take 1 tab at night,@ - 8 & -,0.7895,False,False,True,True,True,"[0.959, 0.999, 0.283, 0.744, 0.698]"
+hand:Kalam,Omeprazole mg,- 3,0.9231,False,False,True,True,True,"[0.974, 0.541]"
+hand:Kalam,Metformin SOO my,$ S,0.875,True,False,False,False,False,"[0.637, 0.983]"
+hand:Kalam,50 mcq,S 2 S / V 2,1.6667,False,False,False,False,True,"[0.543, 0.817, 0.996, 0.598]"
+hand:Kalam,Aspirin 75 mg once daily,1 3,0.9583,False,True,True,True,True,"[0.332, 0.362]"
+hand:Kalam,Warfarin 2.5 mg,: 1 -,0.8667,False,False,True,True,True,"[0.283, 0.776]"
+hand:ReenieBeanie,Metformin 500 mg,- 7 @ 3 . L * 2,0.875,False,True,True,True,True,"[0.982, 0.175, 0.666, 0.644, 0.529, 0.99, 0.496, 0.433]"
+hand:ReenieBeanie,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,True,True,True,True,[0.898]
+hand:ReenieBeanie,Vitamin D 1000 IU,3 : 5 1 C,0.7647,False,False,True,True,True,"[0.466, 0.44, 0.35, 0.221, 0.746]"
+hand:ReenieBeanie,0.5 mg,S / V -,1.0,False,False,True,True,False,"[0.977, 0.495, 0.76, 0.923]"
+hand:ReenieBeanie,50 mcg,C 2 C 1 0,1.3333,False,True,True,True,True,"[0.846, 0.369, 0.896, 0.441, 0.401]"
+hand:ReenieBeanie,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.904]
+hand:ReenieBeanie,Take 1 tab at night,Take 1 tab at night,0.0,True,True,True,True,True,[0.942]
+hand:ReenieBeanie,Omeprazole mg,- 2 - - - $ 5 1,1.0769,False,True,True,True,True,"[0.982, 0.344, 0.59, 0.995, 1.0, 0.449, 0.294, 0.351]"
+hand:ReenieBeanie,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.76]
+hand:ReenieBeanie,50 mcq,- 1 % - C -,1.6667,False,True,True,True,True,"[0.896, 0.33, 0.645, 0.982, 0.954, 0.899]"
+hand:ReenieBeanie,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.964]
+hand:ReenieBeanie,Warfarin 2.5 mg,Warfarin 2.5 mg,0.0,True,True,True,True,True,[0.873]
+hand:NothingYouCouldDo,Metformin 500 mg,Metformin 500 mg,0.0,True,True,True,True,True,[0.938]
+hand:NothingYouCouldDo,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,True,True,True,True,[0.863]
+hand:NothingYouCouldDo,Vitamin D 1000 IU,Vitamin D 1000 IV,0.0588,True,True,True,True,True,[0.866]
+hand:NothingYouCouldDo,0.5 mg,- 1 S (,1.0,False,False,False,False,True,"[0.466, 0.873, 0.746]"
+hand:NothingYouCouldDo,50 mcg,50 mc9,0.1667,False,True,True,True,True,[0.851]
+hand:NothingYouCouldDo,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.846]
+hand:NothingYouCouldDo,Take 1 tab at night,1 Take I tab at night,0.1579,True,True,True,True,True,"[0.33, 0.959]"
+hand:NothingYouCouldDo,Omeprazole mg,: ( I - 1 1 * ) d,1.2308,False,True,True,True,True,"[0.376, 0.804, 0.347, 0.423, 0.487, 0.339, 0.365, 0.38, 0.356]"
+hand:NothingYouCouldDo,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.904]
+hand:NothingYouCouldDo,50 mcq,50 mcq,0.0,True,True,True,True,True,[0.78]
+hand:NothingYouCouldDo,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.946]
+hand:NothingYouCouldDo,Warfarin 2.5 mg,S 9 . - . - N,0.8667,False,True,True,True,True,"[0.182, 0.606, 0.994, 0.882, 0.555, 0.647, 0.334]"
