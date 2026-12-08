@@ -149,6 +149,7 @@ Of the 34 code-review findings, 12 are corroborated by test evidence. Nine of th
 ## Part 4: Full agent reports (verbatim)
 
 The order is A, B (code reviews), C, D (test results), E (test review and fault analysis).
+Part 5, after the reports, appends the test-result data itself: the pytest output, the per-image summaries and the per-case tables. With it, this file holds every result and review in one place.
 Each report starts with a `<!-- BEGIN agent_X -->` marker.
 
 
@@ -2472,3 +2473,582 @@ Severity weighs user impact for a health diary. Silently wrong numbers, or a num
 
 
 <!-- END agent_E -->
+
+
+---
+
+## Part 5: Test-result data (appendix)
+
+The raw per-image JSONL files (about 1.6 MB) are not included; they are in `review/artifacts/results/`. Everything else is reproduced below.
+
+### 5.1 Existing pytest suite (`pytest -q -rA`)
+
+464 passed, 1 failed. The failure section, the slowest durations and the summary follow; the 464 PASSED lines are omitted.
+
+```text
+........................................................................ [ 15%]
+......................F................................................. [ 30%]
+........................................................................ [ 46%]
+........................................................................ [ 61%]
+........................................................................ [ 77%]
+........................................................................ [ 92%]
+.................................                                        [100%]
+=================================== FAILURES ===================================
+_________ test_the_installed_package_works_from_outside_the_repository _________
+
+tmp_path = PosixPath('/tmp/pytest-of-root/pytest-0/test_the_installed_package_wor0')
+
+    def test_the_installed_package_works_from_outside_the_repository(tmp_path):
+        """Run from an unrelated folder with a clean environment (no PYTHONPATH): only an installed package
+        can be found there. Skipped when the tests run against src/ without `pip install`."""
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "OCR_MODEL_ROOT")}
+        probe = subprocess.run([sys.executable, "-c", "import ocr_scanner, os; print(os.path.abspath(ocr_scanner.__file__))"],
+                               cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
+        if probe.returncode != 0:
+            pytest.skip("ocr_scanner is not installed (pip install .)")
+        where = probe.stdout.strip()
+>       assert not where.startswith(REPO + os.sep), where  # the installed copy, not this checkout
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: /home/user/OCR-Scanner/src/ocr_scanner/__init__.py
+E       assert not True
+E        +  where True = <built-in method startswith of str object at 0x7f487b5b8630>(('/home/user/OCR-Scanner' + '/'))
+E        +    where <built-in method startswith of str object at 0x7f487b5b8630> = '/home/user/OCR-Scanner/src/ocr_scanner/__init__.py'.startswith
+E        +    and   '/' = os.sep
+
+tests/test_end_to_end.py:169: AssertionError
+============================== slowest durations ===============================
+17.27s call     tests/test_end_to_end.py::test_cli_writes_text_and_json
+10.77s call     tests/test_end_to_end.py::test_runs_with_an_empty_home_and_no_network
+7.44s call     tests/test_end_to_end.py::test_cli_options_and_v1
+7.31s call     tests/test_end_to_end.py::test_a_page_turned_by_90_degrees_is_turned_back
+6.72s call     tests/test_api.py::test_end_to_end_on_a_generated_page
+4.94s call     tests/test_end_to_end.py::test_photo_of_a_page_finds_the_page_and_reads_it
+4.64s call     tests/test_end_to_end.py::test_the_v1_pipeline_reads_printed_text
+3.63s call     tests/test_end_to_end.py::test_scan_returns_text_and_one_confidence_per_line
+3.29s call     tests/test_end_to_end.py::test_handwriting_goes_to_the_handwriting_reader
+3.13s call     tests/test_end_to_end.py::test_printed_receipt
+2.11s call     tests/test_scanner_v2.py::test_the_environment_variable_moves_every_model_path
+1.95s call     tests/test_pipeline.py::test_the_pipeline_imports_the_page_scanner_only_when_its_stage_is_used
+1.31s setup    tests/test_end_to_end.py::test_printed_receipt
+0.98s call     tests/test_end_to_end.py::test_without_transformers_the_command_falls_back_to_v1
+0.90s call     tests/test_page_scanner.py::test_scan_keeps_transparent_and_16_bit_images_visible
+0.61s call     tests/test_page_scanner.py::test_scan_modes[color-RGB]
+0.54s setup    tests/test_end_to_end.py::test_a_page_turned_by_90_degrees_is_turned_back
+0.49s call     tests/test_page_scanner.py::test_scan_modes[bw-L]
+0.46s call     tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[detector]
+0.45s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[2026]
+0.43s call     tests/test_page_scanner.py::test_scan_finds_the_page
+0.42s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[12345]
+0.39s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[white-800x600]
+0.37s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[1]
+0.36s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[7]
+0.36s call     tests/test_page_scanner.py::test_no_page_on_uniform_noise[0]
+0.34s call     tests/test_api.py::test_a_decompression_bomb_is_too_many_pixels
+0.34s call     tests/test_pipeline.py::test_group_lines_matches_the_unlimited_reference_on_random_layouts
+0.29s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[black-1x1]
+0.29s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[grey-20x20]
+0.29s call     tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img2]
+0.28s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[white-1x1]
+0.26s call     tests/test_api.py::test_server_start_and_status_do_not_import_torch
+0.25s call     tests/test_api.py::test_capability_check_does_not_import_the_heavy_packages
+0.24s call     tests/test_page_scanner.py::test_a_failure_inside_detection_is_logged_not_swallowed
+0.24s call     tests/test_pipeline.py::test_bundled_weights_match_the_manifest
+0.23s call     tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img1]
+0.23s call     tests/test_page_scanner.py::test_scan_never_raises_on_odd_images[img0]
+0.20s call     tests/test_page_scanner.py::test_fallback_without_model
+0.20s call     tests/test_api.py::test_one_page_is_read_at_a_time
+0.20s call     tests/test_api.py::test_oversized_or_extreme_images_are_400[size2]
+0.19s call     tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[recogniser]
+0.17s call     tests/test_pipeline.py::test_every_docTR_model_loads_from_the_bundled_file[recogniser_pretrained]
+0.16s call     tests/test_end_to_end.py::test_cli_refuses_a_missing_or_unreadable_file
+0.16s call     tests/test_page_scanner.py::test_blank_guard_rejects_a_plain_surface_and_keeps_real_edges
+0.15s call     tests/test_api.py::test_bad_image_is_400[this is not an image at all-not a readable image]
+0.11s call     tests/test_pipeline.py::test_a_named_but_missing_checkpoint_raises
+0.08s call     tests/test_page_scanner.py::test_no_page_on_blank_or_tiny_images[31x400]
+0.08s call     tests/test_page_scanner.py::test_noise_guard_keeps_a_real_page_and_rejects_noise
+0.07s call     tests/test_api.py::test_oversized_or_extreme_images_are_400[size1]
+0.07s call     tests/test_page_scanner.py::test_blank_paper_photo_is_not_reported_as_a_page
+0.06s call     tests/test_scanner_v2.py::test_deskew_recovers_small_rotation[-8.0]
+0.06s call     tests/test_scanner_v2.py::test_scan_builds_the_default_scanner_once_across_threads
+0.05s call     tests/test_api.py::test_waiting_for_a_turn_times_out_as_busy
+0.03s setup    tests/test_page_scanner.py::test_scan_finds_the_page
+0.03s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-0-RGB]
+0.02s call     tests/test_end_to_end.py::test_the_installed_package_works_from_outside_the_repository
+0.02s call     tests/test_scanner_v2.py::test_deskew_recovers_small_rotation[5.0]
+0.02s call     tests/test_api.py::test_oversized_or_extreme_images_are_400[size0]
+0.02s call     tests/test_api.py::test_response_shape_and_scanner_flag
+0.02s call     tests/test_scanner_v2.py::test_deskew_leaves_straight_page_alone
+0.02s call     tests/test_scanner_v2.py::test_script_net_runs_on_a_batch
+0.01s call     tests/test_scanner_v2.py::test_masking_paints_out_a_neighbouring_line_only_when_asked
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-1-RGBA]
+0.01s teardown tests/test_end_to_end.py::test_without_transformers_the_command_falls_back_to_v1
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-1-RGB]
+0.01s teardown tests/test_api.py::test_end_to_end_on_a_generated_page
+0.01s call     tests/test_api.py::test_v1_is_used_when_v2_fails_to_load
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[1-0-RGBA]
+0.01s setup    tests/test_api.py::test_v1_is_chosen_when_v2_cannot_run[packages1-missing1-handwriting]
+0.01s setup    tests/test_api.py::test_status_reports_available_or_a_reason
+0.01s call     tests/test_page_scanner.py::test_one_distant_opaque_pixel_changes_nothing_else[to_rgb]
+0.01s call     tests/test_page_scanner.py::test_one_distant_opaque_pixel_changes_nothing_else[to_rgb8]
+0.01s call     tests/test_api.py::test_upload_matches_direct_scanner_run_with_the_same_settings[0-0-RGBA]
+0.01s setup    tests/test_api.py::test_bad_deskew_flag_is_400[maybe]
+0.01s call     tests/test_api.py::test_deskew_and_scanner_flags_are_per_request_with_v2
+0.01s call     tests/test_api.py::test_transparent_png_reaches_the_reader_as_dark_text_on_white
+0.01s call     tests/test_api.py::test_flags_do_not_leak_when_reading_fails
+
+(1317 durations < 0.005s hidden.  Use -vv to show these durations.)
+=========================== short test summary info ============================
+FAILED tests/test_end_to_end.py::test_the_installed_package_works_from_outside_the_repository
+
+real	1m42.878s
+user	2m16.735s
+sys	0m34.503s
+```
+
+### 5.2 Agent C: summary of printed-dataset results (`agentC_summary.md`)
+
+
+##### v2 default, per dataset
+
+| group | n | CER (ws) mean/median | CER relaxed | CER order-free | WER | WER relaxed | BoW recall relaxed | BoW precision relaxed | BoW recall (no punct) | runtime s | mean line conf |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| v2 / funsd | 20 | 0.125 / 0.091 | 0.123 / 0.090 | 0.216 / 0.186 | 0.349 / 0.310 | 0.346 / 0.308 | 0.721 / 0.740 | 0.760 / 0.789 | 0.749 / 0.774 | 16.273 / 16.511 | 0.825 / 0.841 |
+| v2 / sroie | 20 | 0.255 / 0.237 | 0.035 / 0.028 | 0.091 / 0.085 | 0.408 / 0.409 | 0.126 / 0.106 | 0.907 / 0.923 | 0.904 / 0.921 | 0.932 / 0.955 | 9.801 / 8.603 | 0.900 / 0.913 |
+| v2 / cord | 20 | 0.144 / 0.063 | 0.143 / 0.063 | 0.129 / 0.054 | 0.316 / 0.193 | 0.313 / 0.193 | 0.919 / 0.977 | 0.840 / 0.872 | 0.921 / 1.000 | 9.286 / 10.741 | 0.888 / 0.912 |
+| v2 / doclaynet | 9 | 0.337 / 0.166 | 0.335 / 0.166 | 0.132 / 0.101 | 0.486 / 0.563 | 0.485 / 0.563 | 0.834 / 0.882 | 0.892 / 0.925 | 0.856 / 0.910 | 20.252 / 21.384 | 0.906 / 0.908 |
+| v2 / bundled | 5 | 0.023 / 0.022 | 0.019 / 0.019 | 0.071 / 0.054 | 0.196 / 0.167 | 0.176 / 0.115 | 0.824 / 0.885 | 0.872 / 0.900 | 0.831 / 0.900 | 7.053 / 6.502 | 0.856 / 0.896 |
+| v2 / all real (4 datasets) | 69 | 0.196 / 0.152 | 0.131 / 0.055 | 0.144 / 0.113 | 0.375 / 0.327 | 0.291 / 0.196 | 0.847 / 0.910 | 0.842 / 0.875 | 0.866 / 0.926 | 12.891 / 11.610 | 0.876 / 0.886 |
+
+##### variant comparison on the common subset (23 images)
+
+| group | n | CER (ws) mean/median | CER relaxed | CER order-free | WER | WER relaxed | BoW recall relaxed | BoW precision relaxed | BoW recall (no punct) | runtime s | mean line conf |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| v2 (subset) | 23 | 0.186 / 0.066 | 0.138 / 0.042 | 0.142 / 0.114 | 0.385 / 0.292 | 0.322 / 0.169 | 0.840 / 0.892 | 0.835 / 0.885 | 0.856 / 0.913 | 11.698 / 9.426 | 0.872 / 0.896 |
+| v2_noscanner (subset) | 23 | 0.174 / 0.066 | 0.127 / 0.040 | 0.142 / 0.114 | 0.371 / 0.292 | 0.308 / 0.167 | 0.836 / 0.892 | 0.831 / 0.885 | 0.856 / 0.913 | 7.646 / 6.584 | 0.866 / 0.890 |
+| v1 (subset) | 23 | 0.223 / 0.110 | 0.176 / 0.053 | 0.177 / 0.141 | 0.424 / 0.302 | 0.365 / 0.231 | 0.795 / 0.885 | 0.788 / 0.869 | 0.811 / 0.913 | 9.448 / 6.429 | 0.849 / 0.888 |
+| v2 / funsd | 4 | 0.108 / 0.083 | 0.107 / 0.081 | 0.241 / 0.176 | 0.338 / 0.290 | 0.332 / 0.277 | 0.708 / 0.752 | 0.762 / 0.802 | 0.751 / 0.803 | 12.807 / 14.099 | 0.849 / 0.837 |
+| v2 / sroie | 4 | 0.295 / 0.302 | 0.031 / 0.033 | 0.106 / 0.107 | 0.452 / 0.429 | 0.123 / 0.119 | 0.918 / 0.916 | 0.903 / 0.909 | 0.933 / 0.926 | 10.067 / 9.284 | 0.902 / 0.901 |
+| v2 / cord | 6 | 0.186 / 0.112 | 0.186 / 0.112 | 0.170 / 0.109 | 0.470 / 0.261 | 0.470 / 0.261 | 0.871 / 0.979 | 0.770 / 0.851 | 0.868 / 0.979 | 7.603 / 6.524 | 0.864 / 0.908 |
+| v2 / doclaynet | 4 | 0.357 / 0.337 | 0.354 / 0.332 | 0.124 / 0.126 | 0.473 / 0.437 | 0.471 / 0.436 | 0.867 / 0.875 | 0.890 / 0.908 | 0.898 / 0.916 | 24.168 / 23.898 | 0.896 / 0.895 |
+| v2 / bundled | 5 | 0.023 / 0.022 | 0.019 / 0.019 | 0.071 / 0.054 | 0.196 / 0.167 | 0.176 / 0.115 | 0.824 / 0.885 | 0.872 / 0.900 | 0.831 / 0.900 | 7.053 / 6.502 | 0.856 / 0.896 |
+| v2_noscanner / funsd | 4 | 0.108 / 0.083 | 0.107 / 0.081 | 0.241 / 0.176 | 0.338 / 0.290 | 0.332 / 0.277 | 0.708 / 0.752 | 0.762 / 0.802 | 0.751 / 0.803 | 9.023 / 8.742 | 0.849 / 0.837 |
+| v2_noscanner / sroie | 4 | 0.295 / 0.302 | 0.031 / 0.033 | 0.106 / 0.107 | 0.452 / 0.429 | 0.123 / 0.119 | 0.918 / 0.916 | 0.903 / 0.909 | 0.933 / 0.926 | 6.928 / 6.928 | 0.902 / 0.901 |
+| v2_noscanner / cord | 6 | 0.142 / 0.080 | 0.142 / 0.080 | 0.172 / 0.109 | 0.416 / 0.221 | 0.416 / 0.221 | 0.858 / 0.979 | 0.756 / 0.818 | 0.868 / 0.979 | 5.933 / 5.854 | 0.840 / 0.884 |
+| v2_noscanner / doclaynet | 4 | 0.357 / 0.337 | 0.354 / 0.332 | 0.124 / 0.126 | 0.473 / 0.437 | 0.471 / 0.436 | 0.867 / 0.875 | 0.890 / 0.908 | 0.898 / 0.916 | 12.128 / 12.264 | 0.896 / 0.895 |
+| v2_noscanner / bundled | 5 | 0.023 / 0.022 | 0.019 / 0.019 | 0.071 / 0.054 | 0.196 / 0.167 | 0.176 / 0.115 | 0.824 / 0.885 | 0.872 / 0.900 | 0.831 / 0.900 | 5.588 / 5.319 | 0.856 / 0.896 |
+| v1 / funsd | 4 | 0.106 / 0.082 | 0.105 / 0.080 | 0.240 / 0.175 | 0.329 / 0.283 | 0.324 / 0.273 | 0.706 / 0.756 | 0.767 / 0.807 | 0.748 / 0.805 | 9.139 / 9.134 | 0.827 / 0.815 |
+| v1 / sroie | 4 | 0.293 / 0.302 | 0.030 / 0.032 | 0.105 / 0.107 | 0.450 / 0.429 | 0.121 / 0.114 | 0.918 / 0.916 | 0.905 / 0.909 | 0.933 / 0.926 | 7.454 / 5.852 | 0.902 / 0.903 |
+| v1 / cord | 6 | 0.186 / 0.112 | 0.186 / 0.112 | 0.170 / 0.109 | 0.470 / 0.261 | 0.470 / 0.261 | 0.871 / 0.979 | 0.770 / 0.851 | 0.868 / 0.979 | 7.324 / 5.540 | 0.863 / 0.908 |
+| v1 / doclaynet | 4 | 0.357 / 0.337 | 0.354 / 0.332 | 0.124 / 0.126 | 0.473 / 0.437 | 0.471 / 0.436 | 0.867 / 0.875 | 0.890 / 0.908 | 0.898 / 0.916 | 17.670 / 16.822 | 0.896 / 0.895 |
+| v1 / bundled | 5 | 0.197 / 0.039 | 0.197 / 0.039 | 0.235 / 0.130 | 0.383 / 0.300 | 0.383 / 0.300 | 0.617 / 0.700 | 0.650 / 0.700 | 0.625 / 0.700 | 7.264 / 5.657 | 0.771 / 0.776 |
+
+Paired per-image relaxed CER differences on the subset:
+- v2_noscanner - v2: mean -0.0115; v2_noscanner better on 1, worse on 1, equal on 21; biggest gains [(-0.3191489361702128, 'cord_test_035'), (0.0, 'cord_test_000'), (0.0, 'cord_test_025')]; biggest losses [(0.0, 'synthetic_photo_200004'), (0.0, 'turned_page'), (0.05555555555555555, 'cord_test_065')]
+- v1 - v2: mean +0.0380; v1 better on 3, worse on 2, equal on 18; biggest gains [(-0.008123476848090977, 'funsd_test_15'), (-0.0050167224080267525, 'sroie_test_069'), (-0.0014869888475836437, 'funsd_test_00')]; biggest losses [(0.0, 'synthetic_photo_200004'), (0.07407407407407407, 'handwriting_note'), (0.8153846153846154, 'turned_page')]
+
+##### Worst 10 (v2, relaxed CER)
+
+- doclaynet_test_4002: CER relaxed 0.732, order-free 0.165, WER relaxed 0.944, BoW R/P 0.892/0.804, lines 60 (GT 203), words 1003 (GT 904), turns 0, scanner used False
+- doclaynet_test_3202: CER relaxed 0.684, order-free 0.048, WER relaxed 0.851, BoW R/P 0.936/0.961, lines 48 (GT 134), words 639 (GT 656), turns 0, scanner used False
+- doclaynet_test_2802: CER relaxed 0.635, order-free 0.101, WER relaxed 0.785, BoW R/P 0.882/0.939, lines 51 (GT 133), words 622 (GT 662), turns 0, scanner used False
+- doclaynet_test_3200: CER relaxed 0.601, order-free 0.181, WER relaxed 0.727, BoW R/P 0.787/0.891, lines 50 (GT 155), words 560 (GT 634), turns 0, scanner used False
+- cord_test_080: CER relaxed 0.477, order-free 0.116, WER relaxed 0.667, BoW R/P 0.933/0.737, lines 11 (GT 7), words 19 (GT 15), turns 0, scanner used False
+- cord_test_050: CER relaxed 0.474, order-free 0.557, WER relaxed 1.571, BoW R/P 0.500/0.241, lines 14 (GT 6), words 29 (GT 14), turns 0, scanner used False
+- funsd_test_19: CER relaxed 0.394, order-free 0.507, WER relaxed 0.787, BoW R/P 0.532/0.441, lines 24 (GT 22), words 170 (GT 141), turns 0, scanner used False
+- cord_test_035: CER relaxed 0.348, order-free 0.028, WER relaxed 0.522, BoW R/P 1.000/0.958, lines 11 (GT 7), words 24 (GT 23), turns 0, scanner used True
+- cord_test_095: CER relaxed 0.344, order-free 0.128, WER relaxed 0.435, BoW R/P 0.957/0.846, lines 14 (GT 7), words 26 (GT 23), turns 0, scanner used False
+- funsd_test_16: CER relaxed 0.285, order-free 0.296, WER relaxed 0.512, BoW R/P 0.612/0.651, lines 32 (GT 26), words 281 (GT 299), turns 0, scanner used False
+
+##### Violations
+
+- v1 funsd_test_10: 1: ['line 18 has empty text']
+- v1 funsd_test_15: 1: ['line 26 has empty text']
+- v1 sroie_test_069: 1: ['line 1 has empty text']
+
+##### Errors
+
+
+##### Notes counts
+
+{('v2', 'word has line=None (text'): 0, ('v2', 'images with notes'): 5, ('v2_noscanner', 'word has line=None (text'): 0, ('v2_noscanner', 'images with notes'): 2}
+
+##### Preprocessing / scanner
+
+- v2: quarter_turns {0: 73, 1: 1}; flipped 1; scanner {(False, 'no page found'): 21, (False, 'the crop does not read better than the whole photo'): 43, (False, 'crop would lose text (96% of words inside)'): 1, (False, 'crop would lose text (77% of words inside)'): 1, (False, 'crop would lose text (53% of words inside)'): 1, (False, 'crop would lose text (88% of words inside)'): 2, (True, 'page found and all text inside'): 2, (False, 'crop would lose text (91% of words inside)'): 1, (False, 'crop would lose text (97% of words inside)'): 1, (False, 'crop would lose text (60% of words inside)'): 1}; handwritten lines 38/1692 in 19 images; low-conf lines 43; confirm_numbers lines 67; max RSS MB 2344.1
+  turned images: [('turned_page', 1)]
+  images with handwritten lines: ['funsd_test_00', 'funsd_test_03', 'funsd_test_05', 'funsd_test_06', 'funsd_test_07', 'funsd_test_08', 'funsd_test_12', 'funsd_test_15', 'funsd_test_19', 'sroie_test_000', 'sroie_test_069', 'sroie_test_104', 'sroie_test_121', 'sroie_test_156', 'sroie_test_277', 'sroie_test_329', 'cord_test_000', 'cord_test_045', 'handwriting_note']
+- v2_noscanner: quarter_turns {0: 22, 1: 1}; flipped 1; scanner {(False, 'scanner stage disabled'): 23}; handwritten lines 12/485 in 7 images; low-conf lines 13; confirm_numbers lines 14; max RSS MB 2020.6
+  turned images: [('turned_page', 1)]
+  images with handwritten lines: ['funsd_test_00', 'funsd_test_05', 'funsd_test_15', 'sroie_test_000', 'sroie_test_069', 'cord_test_000', 'handwriting_note']
+- v1: quarter_turns {None: 23}; flipped 0; scanner {(False, 'no page found'): 7, (False, 'the crop does not read better than the whole photo'): 9, (False, 'crop would lose text (96% of words inside)'): 1, (False, 'crop would lose text (77% of words inside)'): 1, (False, 'crop would lose text (97% of words inside)'): 1, (False, 'crop would lose text (60% of words inside)'): 1, (False, 'crop would lose text (88% of words inside)'): 1, (True, 'page found and all text inside'): 2}; handwritten lines 0/494 in 0 images; low-conf lines 0; confirm_numbers lines 0; max RSS MB 1720.1
+  turned images: []
+  images with handwritten lines: []
+
+
+### 5.3 `agentC_summary.csv`
+
+```csv
+variant,dataset,id,input_size,runtime_s,n_lines,n_words,mean_line_conf,mean_word_conf,n_low_conf,n_handwritten,n_confirm_numbers,cer_raw,cer,cer_relaxed,cer_orderfree,wer,wer_relaxed,bow_recall,bow_precision,bow_recall_relaxed,bow_precision_relaxed,bow_recall_nopunct,bow_precision_nopunct,ref_words,hyp_words,ref_lines,quarter_turns,flipped,scanner_used,scanner_reason,page_w,page_h,n_violations,notes_count,error,maxrss_mb
+v1,bundled,handwriting_note,"[828, 371]",5.199,2,10,0.7334,0.7728,0,0,0,0.0926,0.0926,0.0926,0.1296,0.3,0.3,0.7,0.7,0.7,0.7,0.7,0.7,10,10,2,,,False,crop would lose text (60% of words inside),828,371,0,0,,1720.1
+v1,bundled,photo_page,"[1400, 1050]",10.191,4,12,0.9181,0.9224,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,12,12,4,,,False,the crop does not read better than the whole photo,1400,1050,0,0,,1720.1
+v1,bundled,printed_receipt,"[900, 420]",5.657,3,6,0.7761,0.7761,0,0,0,0.0392,0.0392,0.0392,0.1765,0.5,0.5,0.5,0.6667,0.5,0.6667,0.5,0.6667,8,6,3,,,False,no page found,900,420,0,0,,1720.1
+v1,bundled,synthetic_photo_200004,"[1111, 1111]",5.47,15,26,0.907,0.902,0,0,0,0.0217,0.0217,0.0217,0.0543,0.1154,0.1154,0.8846,0.8846,0.8846,0.8846,0.9231,0.9231,26,26,15,,,False,crop would lose text (88% of words inside),1111,1111,0,0,,1720.1
+v1,bundled,turned_page,"[420, 1000]",9.802,7,14,0.5226,0.4628,0,0,0,0.8615,0.8308,0.8308,0.8154,1.0,1.0,0.0,0.0,0.0,0.0,0.0,0.0,12,12,3,,,False,the crop does not read better than the whole photo,420,1000,0,0,,1720.1
+v1,cord,cord_test_000,"[432, 648]",5.61,10,30,0.7985,0.8578,0,0,0,0.1691,0.1691,0.1691,0.1691,0.2917,0.2917,0.9583,0.7667,0.9583,0.7667,0.9583,0.8846,24,30,7,,,False,crop would lose text (77% of words inside),432,648,0,0,,1600.2
+v1,cord,cord_test_025,"[864, 1296]",5.469,8,23,0.9027,0.9422,0,0,0,0.0496,0.0496,0.0496,0.0496,0.15,0.15,1.0,0.8696,1.0,0.8696,1.0,1.0,20,23,6,,,False,no page found,864,1296,0,0,,1600.2
+v1,cord,cord_test_035,"[864, 1296]",10.696,11,24,0.9675,0.9743,0,0,0,0.3617,0.3475,0.3475,0.0284,0.5217,0.5217,1.0,0.9583,1.0,0.9583,1.0,0.9583,23,24,7,,,True,page found and all text inside,725,1026,0,0,,1476.8
+v1,cord,cord_test_050,"[864, 1296]",5.422,14,30,0.6333,0.6655,0,0,0,0.4845,0.4742,0.4742,0.5567,1.5714,1.5714,0.5,0.2414,0.5,0.2414,0.5,0.3333,14,29,6,,,False,crop would lose text (97% of words inside),864,1296,0,0,,1600.2
+v1,cord,cord_test_065,"[960, 1706]",11.298,5,12,0.9647,0.9684,0,0,0,0.0556,0.0556,0.0556,0.1944,0.2308,0.2308,0.7692,0.8333,0.7692,0.8333,0.75,0.8182,13,12,5,,,True,page found and all text inside,732,1035,0,0,,1476.8
+v1,cord,cord_test_075,"[432, 648]",5.45,10,39,0.9126,0.9318,0,0,0,0.0197,0.0197,0.0197,0.0197,0.0541,0.0541,1.0,0.9487,1.0,0.9487,1.0,0.9737,37,39,9,,,False,no page found,432,648,0,0,,1600.2
+v1,doclaynet,doclaynet_test_1601,"[1025, 1025]",14.549,28,284,0.8904,0.9037,0,0,0,0.0226,0.0184,0.0184,0.0625,0.0697,0.0697,0.9303,0.9401,0.9303,0.9401,0.958,0.9682,287,284,38,,,False,the crop does not read better than the whole photo,1025,1025,0,0,,1600.2
+v1,doclaynet,doclaynet_test_2001,"[1025, 1025]",16.407,33,483,0.9116,0.9109,0,0,0,0.0804,0.0664,0.0627,0.0868,0.1459,0.144,0.856,0.9234,0.858,0.9255,0.9102,0.9461,521,483,112,,,False,the crop does not read better than the whole photo,1025,1025,0,0,,1639.7
+v1,doclaynet,doclaynet_test_3200,"[1025, 1025]",17.237,50,560,0.882,0.8928,0,0,0,0.6242,0.6071,0.6009,0.1808,0.7287,0.7271,0.7855,0.8893,0.7871,0.8911,0.8035,0.9054,634,560,155,,,False,the crop does not read better than the whole photo,1025,1025,0,0,,1643.3
+v1,doclaynet,doclaynet_test_4002,"[1025, 1025]",22.486,60,1003,0.8997,0.8986,0,0,0,0.7503,0.7351,0.732,0.1646,0.9458,0.9436,0.8905,0.8026,0.8916,0.8036,0.9218,0.8225,904,1003,203,,,False,the crop does not read better than the whole photo,1025,1025,0,0,,1709.8
+v1,funsd,funsd_test_00,"[754, 1000]",6.429,29,206,0.8247,0.8479,0,0,0,0.0535,0.0535,0.0528,0.1658,0.2646,0.2601,0.7623,0.8252,0.7668,0.8301,0.7848,0.8537,223,206,29,,,False,no page found,754,1000,0,0,,1419.1
+v1,funsd,funsd_test_05,"[754, 1000]",12.433,25,173,0.8009,0.8782,0,0,0,0.0292,0.0284,0.0284,0.1587,0.1979,0.1979,0.8021,0.8671,0.8021,0.8671,0.8261,0.8994,187,173,23,,,False,the crop does not read better than the whole photo,754,1000,0,0,,1505.8
+v1,funsd,funsd_test_10,"[754, 1000]",5.855,19,62,0.8765,0.8917,0,0,0,0.1059,0.1104,0.1081,0.1847,0.3016,0.2857,0.7302,0.7667,0.746,0.7833,0.8571,0.9153,63,60,18,,,False,no page found,754,1000,1,0,,1509.1
+v1,funsd,funsd_test_15,"[754, 1000]",11.84,31,178,0.8048,0.7418,0,0,0,0.2315,0.2315,0.2291,0.45,0.5539,0.5539,0.5098,0.5876,0.5098,0.5876,0.5245,0.6045,204,177,29,,,False,the crop does not read better than the whole photo,754,1000,1,0,,1585.6
+v1,sroie,sroie_test_000,"[463, 894]",5.345,30,113,0.8839,0.9045,0,0,0,0.2907,0.2907,0.0271,0.1145,0.4324,0.1171,0.5946,0.5841,0.9099,0.8938,0.9126,0.9038,111,113,29,,,False,crop would lose text (96% of words inside),463,894,0,0,,1587.7
+v1,sroie,sroie_test_069,"[932, 1867]",5.719,30,107,0.8876,0.9097,0,0,0,0.2375,0.2358,0.0368,0.0652,0.3796,0.1111,0.6481,0.6604,0.9167,0.934,0.9681,0.9479,108,106,28,,,False,no page found,932,1867,1,0,,1587.7
+v1,sroie,sroie_test_138,"[745, 2094]",5.985,34,137,0.9174,0.9126,0,0,0,0.3338,0.3338,0.0396,0.1407,0.5615,0.1692,0.5154,0.4891,0.9154,0.8686,0.9225,0.8815,130,137,35,,,False,no page found,745,2094,0,0,,1600.2
+v1,sroie,sroie_test_208,"[621, 1338]",12.765,36,187,0.9191,0.924,0,0,0,0.3137,0.3137,0.0167,0.099,0.4247,0.086,0.5914,0.5882,0.9301,0.9251,0.9301,0.9251,186,187,36,,,False,the crop does not read better than the whole photo,621,1338,0,0,,1600.2
+v2,bundled,handwriting_note,"[828, 371]",6.502,2,10,0.896,0.7728,0,2,0,0.037,0.037,0.0185,0.0185,0.2,0.1,0.8,0.8,0.9,0.9,0.9,0.9,10,10,2,0,False,False,crop would lose text (60% of words inside),828,371,0,0,,2344.1
+v2,bundled,photo_page,"[1400, 1050]",11.076,4,12,0.9181,0.9224,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,12,12,4,0,False,False,the crop does not read better than the whole photo,1400,1050,0,0,,2344.1
+v2,bundled,printed_receipt,"[900, 420]",5.618,3,6,0.7761,0.7761,0,0,0,0.0392,0.0392,0.0392,0.1765,0.5,0.5,0.5,0.6667,0.5,0.6667,0.5,0.6667,8,6,3,0,False,False,no page found,900,420,0,0,,2344.1
+v2,bundled,synthetic_photo_200004,"[1111, 1111]",6.614,15,26,0.907,0.902,0,0,0,0.0217,0.0217,0.0217,0.0543,0.1154,0.1154,0.8846,0.8846,0.8846,0.8846,0.9231,0.9231,26,26,15,0,False,False,crop would lose text (88% of words inside),1111,1111,0,0,,2344.1
+v2,bundled,turned_page,"[420, 1000]",5.453,3,11,0.7836,0.7855,0,0,0,0.0154,0.0154,0.0154,0.1077,0.1667,0.1667,0.8333,0.9091,0.8333,0.9091,0.8333,0.9091,12,11,3,1,False,False,no page found,1000,420,0,0,,2344.1
+v2,cord,cord_test_000,"[432, 648]",6.066,10,30,0.8027,0.8578,1,1,1,0.1691,0.1691,0.1691,0.1691,0.2917,0.2917,0.9583,0.7667,0.9583,0.7667,0.9583,0.8519,24,30,7,0,False,False,crop would lose text (77% of words inside),432,648,0,0,,2344.1
+v2,cord,cord_test_005,"[2304, 4096]",11.057,6,16,0.9804,0.9823,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,16,16,6,0,False,False,the crop does not read better than the whole photo,1350,2400,0,0,,2344.1
+v2,cord,cord_test_010,"[576, 864]",10.899,8,20,0.7841,0.7674,0,0,1,0.1584,0.1485,0.1386,0.3366,0.6111,0.5556,0.6111,0.55,0.6667,0.6,0.6667,0.6667,18,20,6,0,False,False,the crop does not read better than the whole photo,576,864,0,0,,2344.1
+v2,cord,cord_test_015,"[576, 864]",5.851,5,15,0.9526,0.9554,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,15,15,5,0,False,False,crop would lose text (53% of words inside),576,864,0,0,,2344.1
+v2,cord,cord_test_020,"[864, 1296]",11.05,9,33,0.9112,0.9148,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,33,33,9,0,False,False,the crop does not read better than the whole photo,864,1296,0,0,,2344.1
+v2,cord,cord_test_025,"[864, 1296]",5.773,8,23,0.9027,0.9422,0,0,0,0.0496,0.0496,0.0496,0.0496,0.15,0.15,1.0,0.8696,1.0,0.8696,1.0,1.0,20,23,6,0,False,False,no page found,864,1296,0,0,,2344.1
+v2,cord,cord_test_030,"[864, 1296]",5.203,6,16,0.9608,0.9584,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,16,16,6,0,False,False,crop would lose text (88% of words inside),864,1296,0,0,,2344.1
+v2,cord,cord_test_035,"[864, 1296]",10.822,11,24,0.9675,0.9743,0,0,0,0.3617,0.3475,0.3475,0.0284,0.5217,0.5217,1.0,0.9583,1.0,0.9583,1.0,0.9583,23,24,7,0,False,True,page found and all text inside,725,1026,0,0,,2344.1
+v2,cord,cord_test_040,"[450, 640]",5.947,11,33,0.7626,0.7926,2,0,0,0.2716,0.2716,0.2716,0.6852,0.9,0.9,0.75,0.4545,0.75,0.4545,0.75,0.4688,20,33,8,0,False,False,crop would lose text (91% of words inside),450,640,0,0,,2344.1
+v2,cord,cord_test_045,"[864, 1296]",11.326,8,29,0.9667,0.962,0,1,1,0.209,0.209,0.209,0.1119,0.2963,0.2963,0.9259,0.8621,0.9259,0.8621,0.9259,0.8621,27,29,7,0,False,False,the crop does not read better than the whole photo,864,1296,0,0,,2344.1
+v2,cord,cord_test_050,"[864, 1296]",6.917,14,30,0.6333,0.6655,5,0,3,0.4845,0.4742,0.4742,0.5567,1.5714,1.5714,0.5,0.2414,0.5,0.2414,0.5,0.3333,14,29,6,0,False,False,crop would lose text (97% of words inside),864,1296,0,0,,2344.1
+v2,cord,cord_test_055,"[864, 1296]",10.66,5,16,0.8811,0.9181,0,0,0,0.0488,0.0488,0.0488,0.0488,0.1429,0.1429,1.0,0.875,1.0,0.875,1.0,1.0,14,16,4,0,False,False,the crop does not read better than the whole photo,864,1296,0,0,,2344.1
+v2,cord,cord_test_060,"[720, 1280]",11.292,10,27,0.9401,0.9393,0,0,0,0.0127,0.0127,0.0127,0.0127,0.0357,0.0357,0.9643,1.0,0.9643,1.0,1.0,1.0,28,27,10,0,False,False,the crop does not read better than the whole photo,720,1280,0,0,,2344.1
+v2,cord,cord_test_065,"[960, 1706]",9.911,5,12,0.9647,0.9684,0,0,0,0.0556,0.0556,0.0556,0.1944,0.2308,0.2308,0.7692,0.8333,0.7692,0.8333,0.75,0.8182,13,12,5,0,False,True,page found and all text inside,732,1035,0,0,,2344.1
+v2,cord,cord_test_070,"[1108, 1478]",10.243,21,66,0.9123,0.9297,0,0,0,0.0076,0.0076,0.0076,0.0584,0.0303,0.0303,0.9697,0.9697,0.9697,0.9697,0.9697,0.9697,66,66,21,0,False,False,the crop does not read better than the whole photo,1108,1478,0,0,,2344.1
+v2,cord,cord_test_075,"[432, 648]",6.13,10,39,0.9126,0.9318,1,0,0,0.0197,0.0197,0.0197,0.0197,0.0541,0.0541,1.0,0.9487,1.0,0.9487,1.0,0.9737,37,39,9,0,False,False,no page found,432,648,0,0,,2344.1
+v2,cord,cord_test_080,"[432, 648]",11.61,11,19,0.8919,0.8488,0,0,0,0.4767,0.4767,0.4767,0.1163,0.6667,0.6667,0.9333,0.7368,0.9333,0.7368,0.9333,0.875,15,19,7,0,False,False,the crop does not read better than the whole photo,432,648,0,0,,2344.1
+v2,cord,cord_test_085,"[1773, 2364]",11.56,17,64,0.9471,0.9408,0,0,0,0.1682,0.1682,0.1682,0.003,0.2188,0.2188,0.9844,0.9844,0.9844,0.9844,1.0,1.0,64,64,18,0,False,False,the crop does not read better than the whole photo,1773,2364,0,0,,2344.1
+v2,cord,cord_test_090,"[1108, 1478]",11.38,9,21,0.8709,0.8956,0,0,0,0.0707,0.0707,0.0707,0.0707,0.1667,0.1667,1.0,0.8571,1.0,0.8571,1.0,0.9474,18,21,7,0,False,False,the crop does not read better than the whole photo,1108,1478,0,0,,2344.1
+v2,cord,cord_test_095,"[864, 1296]",12.023,14,26,0.822,0.8094,1,0,1,0.376,0.344,0.344,0.128,0.4348,0.4348,0.9565,0.8462,0.9565,0.8462,0.9565,0.88,23,26,7,0,False,False,the crop does not read better than the whole photo,864,1296,0,0,,2344.1
+v2,doclaynet,doclaynet_test_0028,"[1025, 1025]",12.307,13,59,0.9081,0.9194,0,0,0,0.1659,0.1659,0.1659,0.3458,0.5631,0.5631,0.4369,0.7627,0.4369,0.7627,0.4412,0.7895,103,59,15,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_0401,"[1025, 1025]",23.149,47,714,0.9263,0.9274,0,0,0,0.0903,0.0901,0.0901,0.0325,0.0986,0.0986,0.9606,0.9552,0.9606,0.9552,0.9704,0.965,710,714,49,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_1601,"[1025, 1025]",14.948,28,284,0.8904,0.9037,0,0,0,0.0226,0.0184,0.0184,0.0625,0.0697,0.0697,0.9303,0.9401,0.9303,0.9401,0.958,0.9682,287,284,38,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_1602,"[1025, 1025]",15.784,29,304,0.8859,0.8809,0,0,0,0.032,0.0286,0.0286,0.1698,0.1783,0.1783,0.8248,0.852,0.8248,0.852,0.8717,0.8746,314,304,46,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_2001,"[1025, 1025]",33.927,33,483,0.9116,0.9109,0,0,0,0.0804,0.0664,0.0627,0.0868,0.1459,0.144,0.856,0.9234,0.858,0.9255,0.9102,0.9461,521,483,112,0,True,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_2802,"[1025, 1025]",21.384,51,622,0.9168,0.9202,0,0,2,0.6532,0.6388,0.6355,0.1014,0.79,0.7855,0.8822,0.9389,0.8822,0.9389,0.8865,0.9421,662,622,133,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_3200,"[1025, 1025]",22.618,50,560,0.882,0.8928,0,0,2,0.6242,0.6071,0.6009,0.1808,0.7287,0.7271,0.7855,0.8893,0.7871,0.8911,0.8035,0.9054,634,560,155,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_3202,"[1025, 1025]",12.973,48,639,0.9288,0.9302,0,0,4,0.7011,0.6872,0.6835,0.0476,0.8537,0.8506,0.936,0.9609,0.936,0.9609,0.945,0.9671,656,639,134,0,False,False,no page found,1025,1025,0,0,,2344.1
+v2,doclaynet,doclaynet_test_4002,"[1025, 1025]",25.178,60,1003,0.8997,0.8986,0,0,0,0.7503,0.7351,0.732,0.1646,0.9458,0.9436,0.8905,0.8026,0.8916,0.8036,0.9218,0.8225,904,1003,203,0,False,False,the crop does not read better than the whole photo,1025,1025,0,0,,2344.1
+v2,funsd,funsd_test_00,"[754, 1000]",13.973,29,206,0.847,0.8479,2,4,1,0.0558,0.0558,0.0543,0.1673,0.278,0.2691,0.7534,0.8155,0.7578,0.8204,0.7803,0.8488,223,206,29,0,False,False,no page found,754,1000,0,0,,1694.7
+v2,funsd,funsd_test_01,"[754, 1000]",17.552,24,150,0.821,0.8331,2,0,2,0.1174,0.1138,0.1114,0.2216,0.3054,0.3054,0.7066,0.7867,0.7066,0.7867,0.7186,0.8,167,150,24,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1851.4
+v2,funsd,funsd_test_02,"[754, 1000]",16.981,24,204,0.8619,0.881,0,0,1,0.0503,0.0503,0.0488,0.1719,0.2009,0.1963,0.8224,0.8627,0.8271,0.8676,0.8318,0.89,214,204,23,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1876.3
+v2,funsd,funsd_test_03,"[754, 1000]",26.524,28,207,0.8548,0.8423,1,10,4,0.0813,0.0813,0.0805,0.2182,0.3153,0.3108,0.7432,0.782,0.7523,0.7915,0.7828,0.8607,222,211,28,0,False,False,the crop does not read better than the whole photo,754,1000,0,1,,1877.8
+v2,funsd,funsd_test_04,"[754, 1000]",17.774,22,116,0.8408,0.8737,2,0,3,0.03,0.03,0.03,0.057,0.115,0.115,0.9204,0.8966,0.9204,0.8966,0.9292,0.9211,113,116,19,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1885.1
+v2,funsd,funsd_test_05,"[754, 1000]",14.225,25,173,0.8273,0.8782,0,2,2,0.0292,0.0284,0.0284,0.1562,0.1979,0.1979,0.8021,0.8671,0.8021,0.8671,0.8261,0.8941,187,173,23,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1885.1
+v2,funsd,funsd_test_06,"[754, 1000]",18.854,36,229,0.8718,0.8742,1,1,1,0.0689,0.0658,0.0635,0.1668,0.2821,0.2778,0.7735,0.7974,0.7778,0.8018,0.8162,0.8565,234,227,35,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1892.3
+v2,funsd,funsd_test_07,"[754, 1000]",25.673,42,211,0.7868,0.8252,4,2,14,0.0781,0.0781,0.0781,0.1382,0.3553,0.3553,0.6798,0.7346,0.6798,0.7346,0.7182,0.7861,228,211,38,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1892.3
+v2,funsd,funsd_test_08,"[754, 1000]",14.744,23,96,0.8504,0.8487,1,3,2,0.1006,0.0991,0.0975,0.272,0.4224,0.4138,0.6121,0.7474,0.6207,0.7579,0.6552,0.8085,116,95,22,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1954.6
+v2,funsd,funsd_test_09,"[754, 1000]",7.122,19,66,0.8736,0.886,1,0,0,0.0524,0.0524,0.0524,0.1132,0.169,0.169,0.831,0.9077,0.831,0.9077,0.8571,0.9231,71,65,19,0,False,False,no page found,754,1000,0,0,,1954.6
+v2,funsd,funsd_test_10,"[754, 1000]",6.347,18,62,0.9071,0.8917,1,0,0,0.1104,0.1104,0.1081,0.1847,0.3016,0.2857,0.7302,0.7667,0.746,0.7833,0.8571,0.9153,63,60,18,0,False,False,no page found,754,1000,0,2,,1954.6
+v2,funsd,funsd_test_11,"[754, 1000]",17.996,24,194,0.7844,0.7887,1,0,2,0.207,0.207,0.2036,0.2509,0.4531,0.4479,0.6927,0.6856,0.6927,0.6856,0.7083,0.7083,192,194,22,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1954.6
+v2,funsd,funsd_test_12,"[754, 1000]",15.014,25,136,0.8523,0.855,2,2,1,0.1171,0.1171,0.1158,0.1731,0.3852,0.3778,0.7037,0.7037,0.7111,0.7111,0.7985,0.8106,135,135,24,0,False,False,the crop does not read better than the whole photo,754,1000,0,1,,1954.6
+v2,funsd,funsd_test_13,"[754, 1000]",13.207,25,105,0.8145,0.8529,1,0,0,0.2512,0.248,0.2399,0.1127,0.3393,0.3393,0.8214,0.8846,0.8214,0.8846,0.8482,0.9223,112,104,21,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1954.6
+v2,funsd,funsd_test_14,"[754, 1000]",16.338,29,178,0.8406,0.8575,0,0,2,0.0464,0.0464,0.0447,0.1874,0.2923,0.2821,0.7231,0.7921,0.7333,0.8034,0.759,0.8315,195,178,26,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1954.6
+v2,funsd,funsd_test_15,"[754, 1000]",16.683,30,178,0.8162,0.7418,2,1,3,0.238,0.238,0.2372,0.4557,0.5735,0.5735,0.5245,0.5784,0.5245,0.5784,0.5392,0.5946,204,185,29,0,False,False,the crop does not read better than the whole photo,754,1000,0,1,,1954.6
+v2,funsd,funsd_test_16,"[754, 1000]",15.449,32,281,0.7957,0.7704,1,0,0,0.294,0.2928,0.2848,0.2957,0.5117,0.5117,0.612,0.6512,0.612,0.6512,0.6309,0.6763,299,281,26,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1957.3
+v2,funsd,funsd_test_17,"[754, 1000]",13.982,14,84,0.7128,0.7142,0,0,0,0.1061,0.1061,0.1061,0.2765,0.4138,0.4138,0.6092,0.6386,0.6092,0.6386,0.6092,0.6386,87,83,15,0,False,False,the crop does not read better than the whole photo,754,1000,0,1,,1958.5
+v2,funsd,funsd_test_18,"[754, 1000]",18.656,27,180,0.8544,0.8528,0,0,0,0.0825,0.0825,0.0816,0.1877,0.2895,0.2842,0.7526,0.7944,0.7579,0.8,0.7684,0.8111,190,180,22,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1958.5
+v2,funsd,funsd_test_19,"[754, 1000]",18.36,24,170,0.693,0.6583,5,2,2,0.4014,0.399,0.3942,0.5072,0.7872,0.7872,0.5248,0.4353,0.5319,0.4412,0.5461,0.4529,141,170,22,0,False,False,the crop does not read better than the whole photo,754,1000,0,0,,1958.5
+v2,sroie,sroie_test_000,"[463, 894]",9.426,30,113,0.885,0.9045,0,1,1,0.2907,0.2907,0.0271,0.1145,0.4324,0.1171,0.5946,0.5841,0.9099,0.8938,0.9126,0.9038,111,113,29,0,False,False,crop would lose text (96% of words inside),463,894,0,0,,1958.6
+v2,sroie,sroie_test_017,"[933, 2445]",15.285,29,103,0.9151,0.9093,0,0,0,0.1474,0.1474,0.0497,0.1266,0.3814,0.2542,0.6186,0.7087,0.7458,0.8544,0.8922,0.9192,118,103,29,0,False,False,the crop does not read better than the whole photo,915,2400,0,0,,1967.3
+v2,sroie,sroie_test_034,"[793, 1620]",8.726,31,131,0.9178,0.9198,0,0,0,0.1704,0.1704,0.0063,0.0263,0.2692,0.0308,0.7385,0.7328,0.9769,0.9695,0.9766,0.969,130,131,31,0,False,False,no page found,793,1620,0,0,,1967.7
+v2,sroie,sroie_test_052,"[741, 1204]",16.125,24,90,0.8993,0.9201,1,0,1,0.152,0.152,0.0188,0.1013,0.3218,0.1034,0.7241,0.7,0.9425,0.9111,0.9535,0.9425,87,90,23,0,False,False,the crop does not read better than the whole photo,741,1204,0,0,,1967.7
+v2,sroie,sroie_test_069,"[932, 1867]",9.142,30,107,0.8854,0.9097,1,1,0,0.2408,0.2408,0.0418,0.0702,0.3889,0.1204,0.6481,0.6542,0.9167,0.9252,0.9681,0.9479,108,107,28,0,False,False,no page found,932,1867,0,0,,1967.7
+v2,sroie,sroie_test_086,"[615, 1811]",8.243,29,109,0.9285,0.9393,0,0,0,0.2021,0.2021,0.012,0.018,0.3925,0.0467,0.6262,0.6147,0.972,0.9541,0.9712,0.9619,107,109,28,0,False,False,no page found,615,1811,0,0,,1969.2
+v2,sroie,sroie_test_104,"[928, 2319]",8.48,39,150,0.9115,0.916,0,1,2,0.1932,0.1932,0.0379,0.0477,0.2905,0.0676,0.7432,0.7333,0.9662,0.9533,0.9925,0.9635,148,150,38,0,False,False,no page found,928,2319,0,0,,1969.2
+v2,sroie,sroie_test_121,"[708, 1400]",9.94,29,113,0.9142,0.9222,0,1,3,0.0921,0.0921,0.0428,0.1414,0.2252,0.1532,0.8198,0.8053,0.8919,0.8761,0.9714,0.9714,111,113,26,0,False,False,no page found,708,1400,0,0,,1969.2
+v2,sroie,sroie_test_138,"[745, 2094]",6.652,34,137,0.9174,0.9126,0,0,0,0.3338,0.3338,0.0396,0.1407,0.5615,0.1692,0.5154,0.4891,0.9154,0.8686,0.9225,0.8815,130,137,35,0,False,False,no page found,745,2094,0,0,,1969.2
+v2,sroie,sroie_test_156,"[739, 1654]",7.177,29,112,0.8864,0.9245,1,1,1,0.2289,0.2289,0.0219,0.0335,0.3274,0.0973,0.708,0.708,0.9381,0.9381,0.9706,0.9519,113,113,27,0,False,False,no page found,739,1654,0,0,,1969.2
+v2,sroie,sroie_test_173,"[935, 1915]",6.475,22,84,0.8856,0.9018,1,0,0,0.34,0.34,0.0139,0.0616,0.4762,0.131,0.5595,0.5595,0.9167,0.9167,0.9383,0.9383,84,84,22,0,False,False,no page found,935,1915,0,0,,1969.2
+v2,sroie,sroie_test_190,"[1654, 2338]",6.78,24,99,0.9266,0.9324,0,0,0,0.3676,0.3676,0.0074,0.0257,0.4948,0.0412,0.5258,0.5152,0.9794,0.9596,0.9785,0.9579,97,99,24,0,False,False,no page found,1654,2338,0,0,,1969.2
+v2,sroie,sroie_test_208,"[621, 1338]",15.047,36,187,0.9191,0.924,0,0,1,0.3137,0.3137,0.0167,0.099,0.4247,0.086,0.5914,0.5882,0.9301,0.9251,0.9301,0.9251,186,187,36,0,False,False,the crop does not read better than the whole photo,621,1338,0,0,,1976.8
+v2,sroie,sroie_test_225,"[616, 960]",14.583,28,142,0.9283,0.929,0,0,0,0.3389,0.3389,0.0153,0.0904,0.5,0.1087,0.529,0.5141,0.9203,0.8944,0.9275,0.9078,138,142,28,0,False,False,the crop does not read better than the whole photo,616,960,0,0,,1976.8
+v2,sroie,sroie_test_242,"[888, 1522]",7.226,27,93,0.7705,0.7857,1,0,0,0.2354,0.2335,0.0923,0.2881,0.5758,0.4141,0.4646,0.4946,0.6263,0.6667,0.618,0.679,99,93,26,0,False,False,no page found,888,1522,0,0,,1976.8
+v2,sroie,sroie_test_260,"[936, 2868]",6.773,33,120,0.9313,0.9302,0,0,0,0.3504,0.3504,0.0293,0.0396,0.5043,0.0684,0.5214,0.5083,0.9573,0.9333,0.9573,0.9333,117,120,33,0,False,False,no page found,783,2400,0,0,,1976.8
+v2,sroie,sroie_test_277,"[842, 1280]",7.658,24,88,0.9235,0.9243,0,1,1,0.1144,0.1144,0.0552,0.0769,0.1765,0.0824,0.8941,0.8539,0.9882,0.9438,1.0,0.9647,85,89,23,0,False,False,no page found,842,1280,0,0,,1976.8
+v2,sroie,sroie_test_294,"[623, 1471]",6.733,31,119,0.8829,0.891,0,0,0,0.2066,0.2053,0.0199,0.1073,0.3543,0.1496,0.6457,0.6891,0.8504,0.9076,0.8595,0.9123,127,119,30,0,False,False,no page found,623,1471,0,0,,1976.8
+v2,sroie,sroie_test_312,"[4961, 7016]",12.903,32,118,0.8944,0.9284,1,0,1,0.3517,0.3517,0.0367,0.0787,0.5124,0.0826,0.4959,0.5085,0.9256,0.9492,0.9407,0.9569,121,118,31,0,False,False,the crop does not read better than the whole photo,1697,2400,0,0,,2344.1
+v2,sroie,sroie_test_329,"[4961, 7016]",12.647,27,97,0.8823,0.8692,0,1,1,0.4262,0.4262,0.1075,0.1239,0.5579,0.1895,0.4947,0.4845,0.8632,0.8454,0.9667,0.956,95,97,26,0,False,False,the crop does not read better than the whole photo,1697,2400,0,0,,2344.1
+v2_noscanner,bundled,handwriting_note,"[828, 371]",6.429,2,10,0.896,0.7728,0,2,0,0.037,0.037,0.0185,0.0185,0.2,0.1,0.8,0.8,0.9,0.9,0.9,0.9,10,10,2,0,False,False,scanner stage disabled,828,371,0,0,,1996.4
+v2_noscanner,bundled,photo_page,"[1400, 1050]",5.319,4,12,0.9181,0.9224,0,0,0,0.0,0.0,0.0,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,12,12,4,0,False,False,scanner stage disabled,1400,1050,0,0,,2020.5
+v2_noscanner,bundled,printed_receipt,"[900, 420]",5.187,3,6,0.7761,0.7761,0,0,0,0.0392,0.0392,0.0392,0.1765,0.5,0.5,0.5,0.6667,0.5,0.6667,0.5,0.6667,8,6,3,0,False,False,scanner stage disabled,900,420,0,0,,2020.6
+v2_noscanner,bundled,synthetic_photo_200004,"[1111, 1111]",5.874,15,26,0.907,0.902,0,0,0,0.0217,0.0217,0.0217,0.0543,0.1154,0.1154,0.8846,0.8846,0.8846,0.8846,0.9231,0.9231,26,26,15,0,False,False,scanner stage disabled,1111,1111,0,0,,2020.6
+v2_noscanner,bundled,turned_page,"[420, 1000]",5.133,3,11,0.7836,0.7855,0,0,0,0.0154,0.0154,0.0154,0.1077,0.1667,0.1667,0.8333,0.9091,0.8333,0.9091,0.8333,0.9091,12,11,3,1,False,False,scanner stage disabled,1000,420,0,0,,2020.6
+v2_noscanner,cord,cord_test_000,"[432, 648]",6.016,10,30,0.8027,0.8578,1,1,1,0.1691,0.1691,0.1691,0.1691,0.2917,0.2917,0.9583,0.7667,0.9583,0.7667,0.9583,0.8519,24,30,7,0,False,False,scanner stage disabled,432,648,0,0,,1908.6
+v2_noscanner,cord,cord_test_025,"[864, 1296]",5.473,8,23,0.9027,0.9422,0,0,0,0.0496,0.0496,0.0496,0.0496,0.15,0.15,1.0,0.8696,1.0,0.8696,1.0,1.0,20,23,6,0,False,False,scanner stage disabled,864,1296,0,0,,1908.6
+v2_noscanner,cord,cord_test_035,"[864, 1296]",5.714,8,24,0.8659,0.9182,0,0,0,0.0284,0.0284,0.0284,0.0284,0.0435,0.0435,1.0,0.9583,1.0,0.9583,1.0,0.9583,23,24,7,0,False,False,scanner stage disabled,864,1296,0,0,,1703.5
+v2_noscanner,cord,cord_test_050,"[864, 1296]",6.866,14,30,0.6333,0.6655,5,0,3,0.4845,0.4742,0.4742,0.5567,1.5714,1.5714,0.5,0.2414,0.5,0.2414,0.5,0.3333,14,29,6,0,False,False,scanner stage disabled,864,1296,0,0,,1908.6
+v2_noscanner,cord,cord_test_065,"[960, 1706]",5.534,5,12,0.9251,0.9,0,0,0,0.1111,0.1111,0.1111,0.2083,0.3846,0.3846,0.6923,0.75,0.6923,0.75,0.75,0.75,13,12,5,0,False,False,scanner stage disabled,960,1706,0,0,,1750.1
+v2_noscanner,cord,cord_test_075,"[432, 648]",5.995,10,39,0.9126,0.9318,1,0,0,0.0197,0.0197,0.0197,0.0197,0.0541,0.0541,1.0,0.9487,1.0,0.9487,1.0,0.9737,37,39,9,0,False,False,scanner stage disabled,432,648,0,0,,1908.6
+v2_noscanner,doclaynet,doclaynet_test_1601,"[1025, 1025]",7.571,28,284,0.8904,0.9037,0,0,0,0.0226,0.0184,0.0184,0.0625,0.0697,0.0697,0.9303,0.9401,0.9303,0.9401,0.958,0.9682,287,284,38,0,False,False,scanner stage disabled,1025,1025,0,0,,1908.6
+v2_noscanner,doclaynet,doclaynet_test_2001,"[1025, 1025]",16.414,33,483,0.9116,0.9109,0,0,0,0.0804,0.0664,0.0627,0.0868,0.1459,0.144,0.856,0.9234,0.858,0.9255,0.9102,0.9461,521,483,112,0,True,False,scanner stage disabled,1025,1025,0,0,,1941.5
+v2_noscanner,doclaynet,doclaynet_test_3200,"[1025, 1025]",10.795,50,560,0.882,0.8928,0,0,2,0.6242,0.6071,0.6009,0.1808,0.7287,0.7271,0.7855,0.8893,0.7871,0.8911,0.8035,0.9054,634,560,155,0,False,False,scanner stage disabled,1025,1025,0,0,,1941.5
+v2_noscanner,doclaynet,doclaynet_test_4002,"[1025, 1025]",13.733,60,1003,0.8997,0.8986,0,0,0,0.7503,0.7351,0.732,0.1646,0.9458,0.9436,0.8905,0.8026,0.8916,0.8036,0.9218,0.8225,904,1003,203,0,False,False,scanner stage disabled,1025,1025,0,0,,1952.3
+v2_noscanner,funsd,funsd_test_00,"[754, 1000]",12.63,29,206,0.847,0.8479,2,4,1,0.0558,0.0558,0.0543,0.1673,0.278,0.2691,0.7534,0.8155,0.7578,0.8204,0.7803,0.8488,223,206,29,0,False,False,scanner stage disabled,754,1000,0,0,,1665.9
+v2_noscanner,funsd,funsd_test_05,"[754, 1000]",7.638,25,173,0.8273,0.8782,0,2,2,0.0292,0.0284,0.0284,0.1562,0.1979,0.1979,0.8021,0.8671,0.8021,0.8671,0.8261,0.8941,187,173,23,0,False,False,scanner stage disabled,754,1000,0,0,,1832.9
+v2_noscanner,funsd,funsd_test_10,"[754, 1000]",5.978,18,62,0.9071,0.8917,1,0,0,0.1104,0.1104,0.1081,0.1847,0.3016,0.2857,0.7302,0.7667,0.746,0.7833,0.8571,0.9153,63,60,18,0,False,False,scanner stage disabled,754,1000,0,2,,1840.7
+v2_noscanner,funsd,funsd_test_15,"[754, 1000]",9.847,30,178,0.8162,0.7418,2,1,3,0.238,0.238,0.2372,0.4557,0.5735,0.5735,0.5245,0.5784,0.5245,0.5784,0.5392,0.5946,204,185,29,0,False,False,scanner stage disabled,754,1000,0,1,,1842.0
+v2_noscanner,sroie,sroie_test_000,"[463, 894]",7.238,30,113,0.885,0.9045,0,1,1,0.2907,0.2907,0.0271,0.1145,0.4324,0.1171,0.5946,0.5841,0.9099,0.8938,0.9126,0.9038,111,113,29,0,False,False,scanner stage disabled,463,894,0,0,,1887.2
+v2_noscanner,sroie,sroie_test_069,"[932, 1867]",6.617,30,107,0.8854,0.9097,1,1,0,0.2408,0.2408,0.0418,0.0702,0.3889,0.1204,0.6481,0.6542,0.9167,0.9252,0.9681,0.9479,108,107,28,0,False,False,scanner stage disabled,932,1867,0,0,,1887.2
+v2_noscanner,sroie,sroie_test_138,"[745, 2094]",6.584,34,137,0.9174,0.9126,0,0,0,0.3338,0.3338,0.0396,0.1407,0.5615,0.1692,0.5154,0.4891,0.9154,0.8686,0.9225,0.8815,130,137,35,0,False,False,scanner stage disabled,745,2094,0,0,,1908.6
+v2_noscanner,sroie,sroie_test_208,"[621, 1338]",7.271,36,187,0.9191,0.924,0,0,1,0.3137,0.3137,0.0167,0.099,0.4247,0.086,0.5914,0.5882,0.9301,0.9251,0.9301,0.9251,186,187,36,0,False,False,scanner stage disabled,621,1338,0,0,,1908.6
+
+```
+
+
+### 5.4 `agentD_iam.csv`
+
+```csv
+file,gt,hyp,cer_norm,cer_raw,wer,quarter_turns,orientation_conf,flip_flipped,scripts,confs,confirm
+test_00000.jpg,"assuredness "" Bella Bella Marie "" ( Parlophone ) , a lively song that changes tempo mid-way .","assurances "" Bella Bello Marie"" (Rarlophone ) , a lively song that changes tempo mid-way .",0.0706,0.086,0.3,0,0.3325,False,['handwritten'],[0.757],[False]
+test_00097.jpg,Professor E. G. Turner is inclined to take the view that,Professor E. G. Turner is inclined to take view that,0.0714,0.0714,0.0909,0,0.5376,False,['handwritten'],[0.962],[True]
+test_00194.jpg,serve Him with all your heart and with all,C 1/ 1 41M pl fro0Y pnaN 70 1/ OMOS,0.7857,0.7857,1.1111,2,0.732,False,"['printed', 'printed']","[0.12, 0.508]","[False, True]"
+test_00291.jpg,""" four cups "" to thank the Lord our God for the "" four",") our cups "" to thank the Lord our God for the "" four",0.0408,0.037,0.2222,0,0.4707,False,"['handwritten', 'handwritten']","[0.707, 0.942]","[True, False]"
+test_00388.jpg,"Because of the plan That God , Who",0#0 0 2. 0 L W / 2) C 3M0009,0.8485,0.8529,1.4286,2,0.953,True,['printed'],[0.499],[True]
+test_00485.jpg,after time we forget something and have to go back,her time we forget something and have to go back,0.06,0.06,0.1,0,0.8884,True,['handwritten'],[0.935],[False]
+test_00582.jpg,here in the same words in which they are,. here in the same words in which they are,0.05,0.05,0.1111,0,0.5534,False,"['printed', 'handwritten']","[0.8, 0.995]","[True, False]"
+test_00679.jpg,are biased to east or west by the,are biased to east or west by the,0.0,0.0,0.0,0,0.8094,False,['handwritten'],[0.949],[True]
+test_00776.jpg,have been very thankful that the science of,more been very thankful that the science,0.1395,0.1395,0.25,0,0.5708,False,['handwritten'],[0.923],[True]
+test_00873.jpg,say ; nothing an Italian would not sing ; no,/ ou- - V pyan 90.90 40 919 os,0.7619,0.7727,1.125,2,0.7571,False,"['printed', 'printed']","[0.86, 0.366]","[False, True]"
+test_00970.jpg,"Anyhow , Homer does not seem to have known any","Anyhow , Homer does not seem to have known any",0.0,0.0,0.0,0,0.6565,True,['handwritten'],[0.937],[True]
+test_01067.jpg,The French have an inborn appreciation,) 7 J0 L /KO U - -,0.8684,0.8684,1.3333,2,0.6001,False,"['printed', 'printed']","[0.511, 0.552]","[False, True]"
+test_01164.jpg,"even despised failure . The ' ribald ' Londoners , who",,1.0,1.0,1.0,3,0.8936,False,[],[],[]
+test_01261.jpg,and the recipient of the fines of royal justice .,and the recipient of the fines of royal justice .,0.0,0.0,0.0,0,0.5471,False,['handwritten'],[0.974],[False]
+test_01358.jpg,"and Red Flag badge , thus presenting a much","and Red flag badge , then presenting a much",0.0714,0.0698,0.25,0,0.4618,False,['handwritten'],[0.9],[True]
+test_01455.jpg,life .,,1.0,1.0,1.0,1,0.7704,False,[],[],[]
+test_01552.jpg,"preoccupied , and it seemed that the","preoccupied , and it seemed that the",0.0,0.0,0.0,0,0.7448,False,['handwritten'],[0.925],[True]
+test_01649.jpg,"That 's how he got the votes , that 's how","That's how he got the votes , that's how",0.0,0.0476,0.0,0,0.7696,False,['handwritten'],[0.976],[False]
+test_01746.jpg,scene . The first intimation that all was not well came when a,scene . The first automation that all was corny when a,0.2459,0.2419,0.3333,0,0.5929,False,"['handwritten', 'handwritten']","[0.78, 0.461]","[True, True]"
+test_01843.jpg,"looked at his forlorn flock . "" What","21 looked at his forlorn flock . "" What",0.0909,0.0833,0.2,0,0.7956,False,"['handwritten', 'handwritten']","[0.38, 0.973]","[True, True]"
+test_01940.jpg,"afternoon of eternity wore on , that long golden road","Vernon of eternity were on , that long golden road",0.0962,0.0943,0.2222,0,0.5326,False,['handwritten'],[0.882],[False]
+test_02037.jpg,"own veranda , that he had taken the liberty of","own veranda , that he had taken the liberty",0.0667,0.0652,0.1111,0,0.8915,False,['handwritten'],[0.962],[False]
+test_02134.jpg,""" What harm could possibly have come to Forrest",S766 290) 2725 579:5500 26) whag 1 36) 22,0.8478,0.8511,1.125,2,0.7685,False,"['printed', 'printed']","[0.351, 0.666]","[True, True]"
+test_02231.jpg,"everything , when he wants to . """,72 0/ 377770 L 77,0.9,0.8788,1.0,2,0.9438,False,['printed'],[0.469],[True]
+test_02328.jpg,"Bawley ? "" "" A pressman is always on the job . ""","> 1)  Bawley ? ' "" A pressman is always on the job . '",0.1667,0.1458,0.5714,0,0.9386,True,"['printed', 'printed', 'handwritten']","[0.979, 0.604, 0.838]","[False, False, True]"
+test_02425.jpg,"to experience such catastrophes as the loss of a submarine ,",to experience such catastrophes as the loss of a submarine,0.0169,0.0333,0.1,0,0.4495,False,['handwritten'],[0.995],[True]
+test_02522.jpg,"though they 're expecting trouble , "" I said . "" Where","though they be expecting trouble , "" I said . "" Where",0.0426,0.037,0.4,0,0.8597,True,['handwritten'],[0.812],[False]
+test_02619.jpg,"but she turned away , giving a little",but she turned away giving a little,0.0278,0.0541,0.1429,0,0.8106,False,['handwritten'],[0.936],[False]
+test_02716.jpg,"all about that . """,all about that,0.125,0.2222,0.3333,0,0.7684,False,['handwritten'],[0.96],[True]
+test_02813.jpg,steely . ' I see . ' Scorn lashed his,. steely. ' I see: ' Storm lasted his,0.1818,0.2162,0.6667,0,0.8898,False,"['printed', 'handwritten']","[0.282, 0.628]","[False, False]"
+
+```
+
+
+### 5.5 `agentD_doses.csv`
+
+```csv
+font,gt,hyp,cer,numbers_exact,any_handwritten,routed,confirm_any,has_numbers_any,line_confs
+printed:DejaVuSans,Metformin 500 mg,P 0 1 C -,0.875,False,True,True,True,True,"[0.184, 0.909, 0.33, 0.916, 0.967]"
+printed:DejaVuSans,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,False,False,False,True,[0.95]
+printed:DejaVuSans,Vitamin D 1000 IU,8 - - 1 - -,0.7647,False,True,True,True,True,"[0.999, 0.99, 0.946, 0.33, 0.879, 0.669]"
+printed:DejaVuSans,0.5 mg,5 C,0.6667,False,False,False,False,True,"[0.967, 0.601]"
+printed:DejaVuSans,50 mcg,5 - C,0.6667,False,False,False,False,True,"[0.816, 0.224, 0.825]"
+printed:DejaVuSans,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,False,False,False,True,[0.852]
+printed:DejaVuSans,Take 1 tab at night,- @ @ - % (,0.7895,False,False,True,True,True,"[0.994, 0.275, 0.784, 1.0, 0.519, 0.927]"
+printed:DejaVuSans,Omeprazole mg,J - E @ 2 -,0.9231,False,False,False,False,True,"[0.239, 0.99, 0.979, 0.992, 0.426]"
+printed:DejaVuSans,Metformin SOO my,- E S,0.875,True,False,True,True,False,"[0.946, 0.914, 0.998]"
+printed:DejaVuSans,50 mcq,5 (,0.6667,False,False,False,False,True,"[0.816, 0.324]"
+printed:DejaVuSans,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,False,False,False,True,[0.952]
+printed:DejaVuSans,Warfarin 2.5 mg,8 - 1 1,0.8667,False,True,True,True,True,"[0.173, 0.344, 0.33, 0.608]"
+printed:LiberationSerif,Metformin 500 mg,P 5 C - -,0.875,False,False,True,True,True,"[0.367, 0.963, 0.554, 0.992, 0.526]"
+printed:LiberationSerif,Amoxicillin 250mg 3x daily,a 6 1,0.9231,False,False,True,True,True,"[0.638, 0.668, 0.97]"
+printed:LiberationSerif,Vitamin D 1000 IU,- 8 - - - L,0.8235,False,False,True,True,True,"[0.885, 0.706, 0.982, 0.981, 0.996, 0.88]"
+printed:LiberationSerif,0.5 mg,O0 LO,0.8333,False,False,False,False,True,"[0.583, 0.9]"
+printed:LiberationSerif,50 mcg,50 - mcg,0.3333,True,False,False,True,True,[0.732]
+printed:LiberationSerif,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,False,False,False,True,[0.874]
+printed:LiberationSerif,Take 1 tab at night,- 5 2 - - I a,0.7895,False,True,True,True,True,"[1.0, 0.555, 0.642, 0.992, 0.884, 0.354]"
+printed:LiberationSerif,Omeprazole mg,Omeprazole mg,0.0,True,False,False,True,True,[0.978]
+printed:LiberationSerif,Metformin SOO my,E 8 S - L -,0.875,False,False,True,True,True,"[0.578, 0.994, 0.978, 0.985, 0.932]"
+printed:LiberationSerif,50 mcq,- - LO,1.0,False,False,False,False,False,"[0.998, 0.982, 0.899]"
+printed:LiberationSerif,Aspirin 75 mg once daily,- 5 & -,0.8333,False,False,True,True,True,"[0.545, 0.952, 0.75, 0.834]"
+printed:LiberationSerif,Warfarin 2.5 mg,. N 5 - I,0.8667,False,False,False,False,True,"[0.994, 0.992, 0.984, 0.499, 0.936]"
+hand:Caveat,Metformin 500 mg,Metformin 500 mg,0.0,True,True,True,True,True,[0.961]
+hand:Caveat,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,False,True,True,True,[0.84]
+hand:Caveat,Vitamin D 1000 IU,- - - - S 3,0.8235,False,False,True,True,True,"[0.694, 0.965, 0.561, 0.934, 0.997, 0.404]"
+hand:Caveat,0.5 mg,2 S 5,0.8333,False,False,True,True,True,"[0.676, 0.505, 0.553]"
+hand:Caveat,50 mcg,U - S & 5,1.3333,False,False,True,True,True,"[0.384, 0.64, 0.339, 0.793, 0.553]"
+hand:Caveat,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.908]
+hand:Caveat,Take 1 tab at night,Take 1 tab at night,0.0,True,True,True,True,True,[0.972]
+hand:Caveat,Omeprazole mg,Omeprazole mg,0.0,True,False,True,True,True,[0.803]
+hand:Caveat,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.935]
+hand:Caveat,50 mcq,S & 5,0.8333,False,False,True,True,True,"[0.589, 0.793, 0.866]"
+hand:Caveat,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.957]
+hand:Caveat,Warfarin 2.5 mg,Warfarin 2.5 mg,0.0,True,True,True,True,True,[0.845]
+hand:IndieFlower,Metformin 500 mg,E 8 - L ),0.875,False,False,False,False,True,"[0.58, 0.414, 0.44, 0.313, 0.994]"
+hand:IndieFlower,Amoxicillin 250mg 3x daily,Amoxicillin 2 5omg 3x daily,0.0769,False,True,True,True,True,[0.792]
+hand:IndieFlower,Vitamin D 1000 IU,- 8 A - 8,0.8235,False,False,True,True,True,"[0.988, 0.711, 0.874, 0.639, 0.694]"
+hand:IndieFlower,0.5 mg,- C S . -,1.3333,False,False,False,False,False,"[0.998, 0.29, 0.558, 0.839, 1.0]"
+hand:IndieFlower,50 mcg,- 1 C E . 5,1.6667,False,True,True,True,True,"[0.129, 0.33, 0.838, 0.463, 0.892, 0.729]"
+hand:IndieFlower,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.942]
+hand:IndieFlower,Take 1 tab at night,@ 8 - / Q - O - -,0.7895,False,True,True,True,True,"[0.817, 0.546, 0.807, 0.978, 0.751, 0.609, 0.998]"
+hand:IndieFlower,Omeprazole mg,E 8 - 8 0 E 1,1.0,False,True,True,True,True,"[0.461, 0.585, 0.751, 0.473, 0.733, 0.66, 0.402]"
+hand:IndieFlower,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.916]
+hand:IndieFlower,50 mcq,- - E 1 5,1.3333,False,True,True,True,True,"[0.334, 0.977, 0.504, 0.323, 0.729]"
+hand:IndieFlower,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.982]
+hand:IndieFlower,Warfarin 2.5 mg,E 3 - C 4 9,0.8667,False,True,True,True,True,"[0.415, 0.725, 0.634, 0.426, 0.873, 0.647]"
+hand:Kalam,Metformin 500 mg,- - - -,0.875,False,False,False,False,False,"[0.127, 0.977, 0.837, 0.768]"
+hand:Kalam,Amoxicillin 250mg 3x daily,4 -,0.9615,False,True,True,True,True,"[0.306, 0.884]"
+hand:Kalam,Vitamin D 1000 IU,- 8,0.9412,False,False,False,False,True,"[0.997, 0.805]"
+hand:Kalam,0.5 mg,- - L /,1.0,False,False,False,False,False,"[0.743, 0.878, 0.636]"
+hand:Kalam,50 mcg,- - S / V 2,1.6667,False,False,False,False,True,"[0.896, 0.984, 0.691, 0.996, 0.598]"
+hand:Kalam,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.937]
+hand:Kalam,Take 1 tab at night,@ - 8 & -,0.7895,False,False,True,True,True,"[0.959, 0.999, 0.283, 0.744, 0.698]"
+hand:Kalam,Omeprazole mg,- 3,0.9231,False,False,True,True,True,"[0.974, 0.541]"
+hand:Kalam,Metformin SOO my,$ S,0.875,True,False,False,False,False,"[0.637, 0.983]"
+hand:Kalam,50 mcq,S 2 S / V 2,1.6667,False,False,False,False,True,"[0.543, 0.817, 0.996, 0.598]"
+hand:Kalam,Aspirin 75 mg once daily,1 3,0.9583,False,True,True,True,True,"[0.332, 0.362]"
+hand:Kalam,Warfarin 2.5 mg,: 1 -,0.8667,False,False,True,True,True,"[0.283, 0.776]"
+hand:ReenieBeanie,Metformin 500 mg,- 7 @ 3 . L * 2,0.875,False,True,True,True,True,"[0.982, 0.175, 0.666, 0.644, 0.529, 0.99, 0.496, 0.433]"
+hand:ReenieBeanie,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,True,True,True,True,[0.898]
+hand:ReenieBeanie,Vitamin D 1000 IU,3 : 5 1 C,0.7647,False,False,True,True,True,"[0.466, 0.44, 0.35, 0.221, 0.746]"
+hand:ReenieBeanie,0.5 mg,S / V -,1.0,False,False,True,True,False,"[0.977, 0.495, 0.76, 0.923]"
+hand:ReenieBeanie,50 mcg,C 2 C 1 0,1.3333,False,True,True,True,True,"[0.846, 0.369, 0.896, 0.441, 0.401]"
+hand:ReenieBeanie,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.904]
+hand:ReenieBeanie,Take 1 tab at night,Take 1 tab at night,0.0,True,True,True,True,True,[0.942]
+hand:ReenieBeanie,Omeprazole mg,- 2 - - - $ 5 1,1.0769,False,True,True,True,True,"[0.982, 0.344, 0.59, 0.995, 1.0, 0.449, 0.294, 0.351]"
+hand:ReenieBeanie,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.76]
+hand:ReenieBeanie,50 mcq,- 1 % - C -,1.6667,False,True,True,True,True,"[0.896, 0.33, 0.645, 0.982, 0.954, 0.899]"
+hand:ReenieBeanie,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.964]
+hand:ReenieBeanie,Warfarin 2.5 mg,Warfarin 2.5 mg,0.0,True,True,True,True,True,[0.873]
+hand:NothingYouCouldDo,Metformin 500 mg,Metformin 500 mg,0.0,True,True,True,True,True,[0.938]
+hand:NothingYouCouldDo,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,0.0,True,True,True,True,True,[0.863]
+hand:NothingYouCouldDo,Vitamin D 1000 IU,Vitamin D 1000 IV,0.0588,True,True,True,True,True,[0.866]
+hand:NothingYouCouldDo,0.5 mg,- 1 S (,1.0,False,False,False,False,True,"[0.466, 0.873, 0.746]"
+hand:NothingYouCouldDo,50 mcg,50 mc9,0.1667,False,True,True,True,True,[0.851]
+hand:NothingYouCouldDo,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,0.0,True,True,True,True,True,[0.846]
+hand:NothingYouCouldDo,Take 1 tab at night,1 Take I tab at night,0.1579,True,True,True,True,True,"[0.33, 0.959]"
+hand:NothingYouCouldDo,Omeprazole mg,: ( I - 1 1 * ) d,1.2308,False,True,True,True,True,"[0.376, 0.804, 0.347, 0.423, 0.487, 0.339, 0.365, 0.38, 0.356]"
+hand:NothingYouCouldDo,Metformin SOO my,Metformin 500 my,0.1875,False,True,True,True,True,[0.904]
+hand:NothingYouCouldDo,50 mcq,50 mcq,0.0,True,True,True,True,True,[0.78]
+hand:NothingYouCouldDo,Aspirin 75 mg once daily,Aspirin 75 mg once daily,0.0,True,True,True,True,True,[0.946]
+hand:NothingYouCouldDo,Warfarin 2.5 mg,S 9 . - . - N,0.8667,False,True,True,True,True,"[0.182, 0.606, 0.994, 0.882, 0.555, 0.647, 0.334]"
+
+```
+
+
+### 5.6 `agentD_doses_orientation.csv`
+
+```csv
+font,gt,predict_k,predict_conf,turned,hyp_orientation_on,hyp_orientation_off,exact_on,exact_off,numbers_exact_off,numbers_exact_on
+hand_Caveat,0.5 mg,3,0.895,True,2 S 5,0.5 mg,False,True,True,False
+hand_Caveat,50 mcg,3,0.97,True,U - S & 5,5 0 mcg,False,False,False,False
+hand_Caveat,50 mcq,3,0.846,True,S & 5,5 0 mCg .,False,False,False,False
+hand_Caveat,Amoxicillin 250mg 3x daily,0,0.918,False,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,True,True,True,True
+hand_Caveat,Aspirin 75 mg once daily,0,0.641,False,Aspirin 75 mg once daily,Aspirin 75 mg once daily,True,True,True,True
+hand_Caveat,Metformin 500 mg,3,0.48,False,Metformin 500 mg,Metformin 500 mg,True,True,True,True
+hand_Caveat,Metformin SOO my,3,0.497,False,Metformin 500 my,Metformin 500 my,False,False,False,False
+hand_Caveat,Omeprazole mg,3,0.519,False,Omeprazole mg,Omeprazole mg,True,True,True,True
+hand_Caveat,Paracetamol 2.5 ml twice a day,0,0.959,False,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+hand_Caveat,Take 1 tab at night,0,0.989,False,Take 1 tab at night,Take 1 tab at night,True,True,True,True
+hand_Caveat,Vitamin D 1000 IU,3,0.877,True,- - - - S 3,litamin ) 1000 IU,False,False,True,False
+hand_Caveat,Warfarin 2.5 mg,0,0.48,False,Warfarin 2.5 mg,Warfarin 2.5 mg,True,True,True,True
+hand_IndieFlower,0.5 mg,3,0.884,True,- C S . -,). e mo,False,False,False,False
+hand_IndieFlower,50 mcg,3,0.918,True,- 1 C E . 5,2 1 C mco,False,False,False,False
+hand_IndieFlower,50 mcq,3,0.877,True,- - E 1 5,1 C mCO,False,False,False,False
+hand_IndieFlower,Amoxicillin 250mg 3x daily,0,0.677,False,Amoxicillin 2 5omg 3x daily,Amoxicillin 2 5omg 3x daily,False,False,False,False
+hand_IndieFlower,Aspirin 75 mg once daily,2,0.428,False,Aspirin 75 mg once daily,Aspirin 75 mg once daily,True,True,True,True
+hand_IndieFlower,Metformin 500 mg,3,0.832,True,E 8 - L ),Metformin 500 mg,False,True,True,False
+hand_IndieFlower,Metformin SOO my,0,0.676,False,Metformin 500 my,Metformin 500 my,False,False,False,False
+hand_IndieFlower,Omeprazole mg,3,0.929,True,E 8 - 8 0 E 1,Omeprazole mg,False,True,True,False
+hand_IndieFlower,Paracetamol 2.5 ml twice a day,2,0.782,True,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+hand_IndieFlower,Take 1 tab at night,3,0.945,True,@ 8 - / Q - O - -,Take 1 tab at night,False,True,True,False
+hand_IndieFlower,Vitamin D 1000 IU,3,0.69,True,- 8 A - 8,Vitamin D 1000 IU,False,True,True,False
+hand_IndieFlower,Warfarin 2.5 mg,3,0.916,True,E 3 - C 4 9,Warfarin 2.5 mg,False,True,True,False
+hand_Kalam,0.5 mg,3,0.963,True,- - L /,1 1 0 2 2 mg,False,False,False,False
+hand_Kalam,50 mcg,3,0.968,True,- - S / V 2,50 mcq,False,False,True,False
+hand_Kalam,50 mcq,3,0.95,True,S 2 S / V 2,/ mcq,False,False,False,False
+hand_Kalam,Amoxicillin 250mg 3x daily,3,0.6,True,4 -,Amoxicillin 250mg 3x daily,False,True,True,False
+hand_Kalam,Aspirin 75 mg once daily,3,0.811,True,1 3,Aspirin 75 mg once daily,False,True,True,False
+hand_Kalam,Metformin 500 mg,3,0.691,True,- - - -,Metformin 500 mg,False,True,True,False
+hand_Kalam,Metformin SOO my,3,0.706,True,$ S,Metformin S0O my,False,False,False,True
+hand_Kalam,Omeprazole mg,3,0.869,True,- 3,Omeprazole mg,False,True,True,False
+hand_Kalam,Paracetamol 2.5 ml twice a day,0,0.935,False,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+hand_Kalam,Take 1 tab at night,3,0.668,True,@ - 8 & -,- Take I tab at night,False,False,False,False
+hand_Kalam,Vitamin D 1000 IU,3,0.903,True,- 8,Vitamin D 1000 IU,False,True,True,False
+hand_Kalam,Warfarin 2.5 mg,3,0.768,True,: 1 -,Warfarin 2.5 mg,False,True,True,False
+hand_NothingYouCouldDo,0.5 mg,3,0.724,True,- 1 S (,- - 0. - MU,False,False,False,False
+hand_NothingYouCouldDo,50 mcg,3,0.588,False,50 mc9,50 mc9,False,False,False,False
+hand_NothingYouCouldDo,50 mcq,3,0.44,False,50 mcq,50 mcq,True,True,True,True
+hand_NothingYouCouldDo,Amoxicillin 250mg 3x daily,0,0.606,False,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,True,True,True,True
+hand_NothingYouCouldDo,Aspirin 75 mg once daily,2,0.94,True,Aspirin 75 mg once daily,Aspirin 75 mg once daily,True,True,True,True
+hand_NothingYouCouldDo,Metformin 500 mg,0,0.44,False,Metformin 500 mg,Metformin 500 mg,True,True,True,True
+hand_NothingYouCouldDo,Metformin SOO my,0,0.417,False,Metformin 500 my,Metformin 500 my,False,False,False,False
+hand_NothingYouCouldDo,Omeprazole mg,3,0.65,True,: ( I - 1 1 * ) d,Omerazole mg,False,False,True,False
+hand_NothingYouCouldDo,Paracetamol 2.5 ml twice a day,0,0.717,False,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+hand_NothingYouCouldDo,Take 1 tab at night,0,0.694,False,1 Take I tab at night,1 Take I tab at night,False,False,True,True
+hand_NothingYouCouldDo,Vitamin D 1000 IU,3,0.528,False,Vitamin D 1000 IV,Vitamin D 1000 IV,False,False,True,True
+hand_NothingYouCouldDo,Warfarin 2.5 mg,3,0.673,True,S 9 . - . - N,Warfarin 2.5 mg,False,True,True,False
+hand_ReenieBeanie,0.5 mg,3,0.89,True,S / V -,0O.S W 4 L,False,False,False,False
+hand_ReenieBeanie,50 mcg,3,0.656,True,C 2 C 1 0,S - W ICG,False,False,False,False
+hand_ReenieBeanie,50 mcq,1,0.989,True,- 1 % - C -,- W Ca,False,False,False,False
+hand_ReenieBeanie,Amoxicillin 250mg 3x daily,0,0.57,False,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,True,True,True,True
+hand_ReenieBeanie,Aspirin 75 mg once daily,3,0.586,False,Aspirin 75 mg once daily,Aspirin 75 mg once daily,True,True,True,True
+hand_ReenieBeanie,Metformin 500 mg,3,0.757,True,- 7 @ 3 . L * 2,Metformin 500 mg,False,True,True,False
+hand_ReenieBeanie,Metformin SOO my,0,0.732,False,Metformin 500 my,Metformin 500 my,False,False,False,False
+hand_ReenieBeanie,Omeprazole mg,3,0.949,True,- 2 - - - $ 5 1,Omerazole mg,False,False,True,False
+hand_ReenieBeanie,Paracetamol 2.5 ml twice a day,0,0.976,False,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+hand_ReenieBeanie,Take 1 tab at night,0,0.704,False,Take 1 tab at night,Take 1 tab at night,True,True,True,True
+hand_ReenieBeanie,Vitamin D 1000 IU,3,0.79,True,3 : 5 1 C,Vitamin D 1000 IU,False,True,True,False
+hand_ReenieBeanie,Warfarin 2.5 mg,0,0.83,False,Warfarin 2.5 mg,Warfarin 2.5 mg,True,True,True,True
+printed_DejaVuSans,0.5 mg,3,0.972,True,5 C,- 0 mo,False,False,False,False
+printed_DejaVuSans,50 mcg,3,0.977,True,5 - C,1 5 0 mco,False,False,False,False
+printed_DejaVuSans,50 mcq,3,0.987,True,5 (,1 5 0 mca,False,False,False,False
+printed_DejaVuSans,Amoxicillin 250mg 3x daily,0,0.851,False,Amoxicillin 250mg 3x daily,Amoxicillin 250mg 3x daily,True,True,True,True
+printed_DejaVuSans,Aspirin 75 mg once daily,3,0.529,False,Aspirin 75 mg once daily,Aspirin 75 mg once daily,True,True,True,True
+printed_DejaVuSans,Metformin 500 mg,3,0.944,True,P 0 1 C -,Metformin 500 mg,False,True,True,False
+printed_DejaVuSans,Metformin SOO my,3,0.981,True,- E S,Metformin SOO my,False,True,True,True
+printed_DejaVuSans,Omeprazole mg,3,0.989,True,J - E @ 2 -,Omeprazole mg,False,True,True,False
+printed_DejaVuSans,Paracetamol 2.5 ml twice a day,0,0.605,False,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+printed_DejaVuSans,Take 1 tab at night,3,0.753,True,- @ @ - % (,Take 1 tab at night,False,True,True,False
+printed_DejaVuSans,Vitamin D 1000 IU,3,1.0,True,8 - - 1 - -,Vitamin D 1000 IU,False,True,True,False
+printed_DejaVuSans,Warfarin 2.5 mg,3,0.951,True,8 - 1 1,Warfarin 2.5 mg,False,True,True,False
+printed_LiberationSerif,0.5 mg,3,0.781,True,O0 LO,1 - D 10,False,False,False,False
+printed_LiberationSerif,50 mcg,3,0.518,False,50 - mcg,50 - mcg,False,False,True,True
+printed_LiberationSerif,50 mcq,3,0.621,True,- - LO,50 - mCq,False,False,True,False
+printed_LiberationSerif,Amoxicillin 250mg 3x daily,3,0.694,True,a 6 1,Amoxicillin 250mg 3x daily,False,True,True,False
+printed_LiberationSerif,Aspirin 75 mg once daily,3,0.86,True,- 5 & -,Aspirin 75 mg once daily,False,True,True,False
+printed_LiberationSerif,Metformin 500 mg,3,0.976,True,P 5 C - -,Metformin 500 mg,False,True,True,False
+printed_LiberationSerif,Metformin SOO my,3,0.869,True,E 8 S - L -,Metformin SOO my -,False,False,True,False
+printed_LiberationSerif,Omeprazole mg,3,0.587,False,Omeprazole mg,Omeprazole mg,True,True,True,True
+printed_LiberationSerif,Paracetamol 2.5 ml twice a day,0,0.989,False,Paracetamol 2.5 ml twice a day,Paracetamol 2.5 ml twice a day,True,True,True,True
+printed_LiberationSerif,Take 1 tab at night,3,0.962,True,- 5 2 - - I a,Take 1 tab at night,False,True,True,False
+printed_LiberationSerif,Vitamin D 1000 IU,3,0.898,True,- 8 - - - L,Vitamin D 1000 IU,False,True,True,False
+printed_LiberationSerif,Warfarin 2.5 mg,3,0.937,True,. N 5 - I,Warfarin 2.5 mg,False,True,True,False
+
+```
+
+
+### 5.7 `agentD_degradation_summary.csv`
+
+```csv
+degradation,n,mean_cer_vs_clean,max_cer_vs_clean,worst_page,mean_cer_vs_gt_6pages,clean_cer_vs_gt_same,mean_word_recall,clean_word_recall,quarter_turns_nonzero,scanner_used,violations
+perspective_dark_bg,8,0.0949,0.6319,funsd_15,0.0973,0.1033,0.8471,0.8194,0,4,0
+blur_r1.5,8,0.1757,0.6624,funsd_0,0.1057,0.1033,0.6913,0.8194,0,0,0
+blur_r3,8,0.3491,0.8942,funsd_15,0.2014,0.1033,0.504,0.8194,0,0,0
+jpeg_q10,8,0.0592,0.2698,funsd_15,0.1089,0.1033,0.7943,0.8194,0,0,0
+salt_pepper_5pct,8,0.1647,0.3,sample_printed_receipt,0.2292,0.1033,0.3621,0.8194,0,0,0
+downscale_50pct,8,0.1107,0.4203,funsd_15,0.1072,0.1033,0.73,0.8194,0,0,0
+downscale_25pct,8,0.3229,0.935,funsd_15,0.172,0.1033,0.5235,0.8194,0,0,0
+upscale_6000px,8,0.0197,0.1111,funsd_15,0.1043,0.1033,0.8169,0.8194,0,0,0
+low_contrast,8,0.0316,0.1209,funsd_15,0.1099,0.1033,0.8304,0.8194,0,0,0
+inverted,8,0.0314,0.1451,funsd_15,0.1036,0.1033,0.8445,0.8194,0,0,0
+shadow,8,0.0028,0.0074,sroie_0,0.1035,0.1033,0.8147,0.8194,0,0,0
+
+```
