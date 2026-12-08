@@ -325,7 +325,8 @@ tell "checked and printed" from "not checked".
 
 **Where:** `pipeline.py:165` (`MAX_SIDE / max(W0, H0)`), `orientation.py:141-146` (`letterbox`).
 
-**Evidence** (`convmodes.py`): `letterbox` on 0×0 → `ZeroDivisionError`. On 0×10 → `cv2.error
+**Evidence** (`modes.py`): `Scanner().run(Image.new("RGB", (0, 0)))` → `ZeroDivisionError: division by
+zero`. (`convmodes.py`): `letterbox` on 0×0 → `ZeroDivisionError`. On 0×10 → `cv2.error
 (-215:Assertion failed) !ssize.empty()`. `Scanner.run` and `OcrPipeline.run` do not check the size first.
 The HTTP API rejects images under 16 px; the Python API and `scan()` do not.
 
@@ -393,7 +394,19 @@ this (`_preprocessing`), but the Python result does not.
 - 90-degree turns: the photo sample turned 90 degrees counter-clockwise is read correctly, with
   `quarter_turns` 1 (`e2e.py`).
 
-MODES_PLACEHOLDER
+### End-to-end image-mode and size table (`modes.py` → `modes.log`, real v2 Scanner, `printed_receipt.png`)
+
+| Input | Text |
+|---|---|
+| RGB, L, CMYK, YCbCr, HSV, LAB, I;16, I;16B, F 0..1, LA, PA | `CITYCLINIC PHARMACY / PARACETAMOL.500 MG / TOTAL 12.50` (all the same) |
+| 1 (bilevel) | `... PARACETAMOL ! 500 MG ...` (recogniser difference, not a code bug) |
+| P (palette, 256-colour quantised) | `... PARACETAMOL500 MG ...` (recogniser difference) |
+| inverted (white on black) | `... PARACETAMOL 500 MG ...` (read) |
+| 16×16, 1×1, blank 1000², black 800×600, 3000×20, 20×3000 | `''` (no crash) |
+| 0×0 | `ZeroDivisionError: division by zero` (A-12) |
+
+(The "RGBA transparent bg" case in `modes.py` was a faulty test input, an opaque black band with no
+text, so it is left out.)
 
 ## Hypotheses for testers
 
