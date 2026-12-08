@@ -1,0 +1,362 @@
+[
+ {
+  "threads": 4,
+  "image": "funsd_test_01",
+  "scanner": true,
+  "seconds": [
+   6.93,
+   5.63
+  ],
+  "reason": "the crop does not read better than the whole photo",
+  "hw_lines": 2,
+  "size": [
+   754,
+   1000
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "funsd_test_01",
+  "scanner": false,
+  "seconds": [
+   3.3,
+   3.14
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 2,
+  "size": [
+   754,
+   1000
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "sroie_test_000",
+  "scanner": true,
+  "seconds": [
+   3.6,
+   2.95
+  ],
+  "reason": "crop would lose text (96% of words inside)",
+  "hw_lines": 2,
+  "size": [
+   463,
+   894
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "sroie_test_000",
+  "scanner": false,
+  "seconds": [
+   2.99,
+   2.66
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 2,
+  "size": [
+   463,
+   894
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "cord_test_000",
+  "scanner": true,
+  "seconds": [
+   2.9,
+   2.57
+  ],
+  "reason": "crop would lose text (77% of words inside)",
+  "hw_lines": 1,
+  "size": [
+   432,
+   648
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "cord_test_000",
+  "scanner": false,
+  "seconds": [
+   1.97,
+   2.69
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 1,
+  "size": [
+   432,
+   648
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "photo_page",
+  "scanner": true,
+  "seconds": [
+   4.8,
+   4.44
+  ],
+  "reason": "the crop does not read better than the whole photo",
+  "hw_lines": 0,
+  "size": [
+   1400,
+   1050
+  ]
+ },
+ {
+  "threads": 4,
+  "image": "photo_page",
+  "scanner": false,
+  "seconds": [
+   1.92,
+   2.19
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 0,
+  "size": [
+   1400,
+   1050
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "funsd_test_01",
+  "scanner": true,
+  "seconds": [
+   11.08,
+   11.65
+  ],
+  "reason": "the crop does not read better than the whole photo",
+  "hw_lines": 2,
+  "size": [
+   754,
+   1000
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "funsd_test_01",
+  "scanner": false,
+  "seconds": [
+   5.7,
+   5.58
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 2,
+  "size": [
+   754,
+   1000
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "sroie_test_000",
+  "scanner": true,
+  "seconds": [
+   4.75,
+   3.7
+  ],
+  "reason": "crop would lose text (96% of words inside)",
+  "hw_lines": 2,
+  "size": [
+   463,
+   894
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "sroie_test_000",
+  "scanner": false,
+  "seconds": [
+   4.31,
+   5.12
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 2,
+  "size": [
+   463,
+   894
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "cord_test_000",
+  "scanner": true,
+  "seconds": [
+   5.24,
+   5.27
+  ],
+  "reason": "crop would lose text (77% of words inside)",
+  "hw_lines": 1,
+  "size": [
+   432,
+   648
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "cord_test_000",
+  "scanner": false,
+  "seconds": [
+   3.51,
+   3.25
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 1,
+  "size": [
+   432,
+   648
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "photo_page",
+  "scanner": true,
+  "seconds": [
+   7.04,
+   6.97
+  ],
+  "reason": "the crop does not read better than the whole photo",
+  "hw_lines": 0,
+  "size": [
+   1400,
+   1050
+  ]
+ },
+ {
+  "threads": 2,
+  "image": "photo_page",
+  "scanner": false,
+  "seconds": [
+   4.95,
+   4.4
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 0,
+  "size": [
+   1400,
+   1050
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "funsd_test_01",
+  "scanner": true,
+  "seconds": [
+   15.79,
+   17.33
+  ],
+  "reason": "the crop does not read better than the whole photo",
+  "hw_lines": 2,
+  "size": [
+   754,
+   1000
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "funsd_test_01",
+  "scanner": false,
+  "seconds": [
+   11.29,
+   8.35
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 2,
+  "size": [
+   754,
+   1000
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "sroie_test_000",
+  "scanner": true,
+  "seconds": [
+   7.88,
+   6.94
+  ],
+  "reason": "crop would lose text (96% of words inside)",
+  "hw_lines": 2,
+  "size": [
+   463,
+   894
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "sroie_test_000",
+  "scanner": false,
+  "seconds": [
+   8.81,
+   7.01
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 2,
+  "size": [
+   463,
+   894
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "cord_test_000",
+  "scanner": true,
+  "seconds": [
+   6.48,
+   5.28
+  ],
+  "reason": "crop would lose text (77% of words inside)",
+  "hw_lines": 1,
+  "size": [
+   432,
+   648
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "cord_test_000",
+  "scanner": false,
+  "seconds": [
+   5.25,
+   5.17
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 1,
+  "size": [
+   432,
+   648
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "photo_page",
+  "scanner": true,
+  "seconds": [
+   11.65,
+   10.14
+  ],
+  "reason": "the crop does not read better than the whole photo",
+  "hw_lines": 0,
+  "size": [
+   1400,
+   1050
+  ]
+ },
+ {
+  "threads": 1,
+  "image": "photo_page",
+  "scanner": false,
+  "seconds": [
+   4.85,
+   5.04
+  ],
+  "reason": "scanner stage disabled",
+  "hw_lines": 0,
+  "size": [
+   1400,
+   1050
+  ]
+ }
+]
