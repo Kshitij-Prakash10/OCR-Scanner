@@ -169,6 +169,14 @@ the input image.
    scanner corners: [[31.0, 46.6], [829.8, 23.1], [965.9, 365.4], [23.0, 365.7]]   <- x = 965.9 > input width 420
 ```
 
+`turns.py`: `photo_page.jpg` turned 0/90/180/270 degrees. All four were read correctly (quarter_turns
+0/1/2/3), but `source` and `corners` are *identical* for all four inputs, including the 1050×1400 ones:
+
+```
+90  input (1050, 1400) pre 1 ... source {'width': 1400, 'height': 1050} | corners [[230.1, 160.3], [1209.2, 220.2]] ...
+270 input (1050, 1400) pre 3 ... source {'width': 1400, 'height': 1050} | corners [[230.1, 160.3], [1209.2, 220.2]] ...
+```
+
 **Suggested fix:** In `Scanner.run`, map `corners` and `source_quad` back through the inverse quarter-turn
 (and the inverse deskew affine) and set `source` to the true input size. Otherwise, rename the fields
 and change the README.
@@ -391,8 +399,8 @@ this (`_preprocessing`), but the Python result does not.
 - The number and unit regexes run in linear time on 40,000-character adversarial tokens (`redos.py`).
 - docTR's detection predictor removes the aspect-ratio padding (`_remove_padding`), so boxes are not shifted.
 - The flattened-page → photo homography in `pipeline.run` is in the right direction (`homography(page, q)`).
-- 90-degree turns: the photo sample turned 90 degrees counter-clockwise is read correctly, with
-  `quarter_turns` 1 (`e2e.py`).
+- Orientation class mapping and `upright`: `photo_page.jpg` turned 0/90/180/270 degrees gives
+  quarter_turns 0/1/2/3 and the same correct text each time (`turns.py`).
 
 ### End-to-end image-mode and size table (`modes.py` → `modes.log`, real v2 Scanner, `printed_receipt.png`)
 
