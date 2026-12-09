@@ -100,10 +100,19 @@ def v2_ready(monkeypatch, tmp_path, packages=("json",), missing=()):
     """Make the v2 capability check see its packages and its three files (minus `missing`)."""
     files = {}
     for stage in api.V2_FILES:
-        f = tmp_path / (stage.replace(" / ", "_").replace(" ", "_") + ".bin")
-        if stage not in missing:
-            f.write_bytes(b"x")
-        files[stage] = str(f)
+        if stage == "handwriting":
+            hw_dir = tmp_path / "handwriting_v1"
+            hw_dir.mkdir(exist_ok=True)
+            cfg = hw_dir / "config.json"
+            if stage not in missing:
+                cfg.write_text("{}")
+                (hw_dir / "model.safetensors").write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)
+            files[stage] = str(cfg)
+        else:
+            f = tmp_path / (stage.replace(" / ", "_").replace(" ", "_") + ".pt")
+            if stage not in missing:
+                f.write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)
+            files[stage] = str(f)
     monkeypatch.setattr(api, "V2_FILES", files)
     monkeypatch.setattr(api, "V2_PACKAGES", tuple(packages))
 
@@ -165,7 +174,7 @@ def test_status_when_weights_are_missing(client, monkeypatch, tmp_path):
 
 def test_a_finetuned_checkpoint_needs_no_pretrained_file(client, monkeypatch, tmp_path):
     rec = tmp_path / "rec_ft.pt"
-    rec.write_bytes(b"x")
+    rec.write_bytes(b"x" * api.MIN_WEIGHTS_BYTES)
     _weights_in(monkeypatch, tmp_path, rec_ft=rec)
     assert api.missing_weights() == ["detector"]
     body = client.get("/api/ocr/status").get_json()
@@ -556,7 +565,7 @@ def test_both_pipelines_failing_is_503(client, monkeypatch, tmp_path):
     r = post(client, png_bytes())
     assert r.status_code == 503 and "could not be loaded (OSError)" in r.get_json()["error"]
     status = client.get("/api/ocr/status").get_json()
-    assert status["available"] is False and status["pipeline"] == "v1"
+    assert status["available"] is False and status["pipeline"] == "v2" and api._v2_error is None
 
 
 def test_status_when_unavailable_still_reports_the_pipeline(client, monkeypatch, tmp_path):

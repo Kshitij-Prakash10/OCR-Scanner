@@ -403,7 +403,7 @@ def test_pipeline_load_takes_checkpoints_from_model_root(monkeypatch, tmp_path):
         pipeline.OcrPipeline.load("finetuned", model_root=str(tmp_path))
     rec = tmp_path / "models" / "ocr" / "rec_crnn_mobilenet_v3_large_ft.pt"
     rec.parent.mkdir(parents=True)
-    rec.write_bytes(b"x")
+    rec.write_bytes(b"x" * models.MIN_WEIGHTS_BYTES)
     pipeline.OcrPipeline.load("finetuned", model_root=str(tmp_path))
     doctr = tmp_path / "models" / "doctr"
     assert got == {"det": None, "rec": str(rec), "name": {"detector": "pretrained", "recogniser": "finetuned"},

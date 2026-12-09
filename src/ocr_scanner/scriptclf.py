@@ -52,8 +52,11 @@ def to_tensor(crops: list[np.ndarray]) -> torch.Tensor:
 
 
 def load_clf(ckpt: str = CKPT) -> ScriptNet:
+    if not ckpt or not os.path.isfile(ckpt):
+        raise FileNotFoundError(f"script classifier checkpoint not found: {ckpt}")
     model = ScriptNet()
-    model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
+    state = torch.load(ckpt, map_location="cpu", weights_only=True)
+    model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state, strict=True)
     return model.eval()
 
 

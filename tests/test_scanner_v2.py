@@ -630,7 +630,7 @@ def test_handwriting_reader_looks_in_model_root(monkeypatch, tmp_path):
     class Fake:
         @classmethod
         def from_pretrained(cls, path, **kw):
-            got.append(path)
+            got.append((path, kw))
             return cls()
 
         def eval(self):
@@ -643,5 +643,13 @@ def test_handwriting_reader_looks_in_model_root(monkeypatch, tmp_path):
     hw_dir.mkdir(parents=True)
     (hw_dir / "config.json").write_text("{}")
     assert H.HandwritingReader(model_root=str(tmp_path)).name == str(hw_dir)
-    assert H.HandwritingReader(model_root=str(tmp_path / "empty")).name == H.HW_NAME  # as without the folder
-    assert H.HandwritingReader().name == (H.HW_DIR if os.path.exists(os.path.join(H.HW_DIR, "config.json")) else H.HW_NAME)
+    assert all(path == str(hw_dir) and kw.get("local_files_only") is True for path, kw in got)
+    got.clear()
+    with pytest.raises(FileNotFoundError, match="handwriting checkpoint not found"):
+        H.HandwritingReader(model_root=str(tmp_path / "empty"))
+    assert got == []  # failed before from_pretrained
+    assert H.HandwritingReader().name == H.HW_DIR
+    got.clear()
+    assert H.HandwritingReader(H.HW_NAME, local_only=False).name == H.HW_NAME
+    assert all(path == H.HW_NAME and kw.get("local_files_only") is False and kw.get("revision") == H.HW_REVISION
+               for path, kw in got)

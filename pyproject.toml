@@ -7,11 +7,13 @@ name = "ocr-scanner"
 version = "0.1.0"
 description = "Text from photos and scans of documents, printed and handwritten, on the CPU and offline (bundled weights)."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 license = { text = "No licence file: see MODELS_AND_DATA.md for the code, model and dataset licence situation" }
 keywords = ["ocr", "handwriting", "document scanner", "doctr", "trocr"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Image Recognition",
 ]

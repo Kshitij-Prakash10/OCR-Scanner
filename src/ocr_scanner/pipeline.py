@@ -85,18 +85,26 @@ def scanner_decision(page: dict, boxes: np.ndarray, W: int, H: int) -> tuple[boo
     return True, "page found and all text inside"
 
 
+def weights_file_ok(path: str) -> bool:
+    """Whether `path` is a regular weights file of at least models.MIN_WEIGHTS_BYTES."""
+    return models.weights_file_ok(path)
+
+
 def load_scanner_model(model_root: str | None = None):
     """The page scanner's model bundle, or None when there is none. With a model_root other than
-    common.MODEL_ROOT, its models/scanner_real.joblib (else models/scanner.joblib) is used when present;
-    otherwise the default (ocr_scanner.page.infer.load_model(): the one under common.MODEL_ROOT)."""
+    common.MODEL_ROOT, its models/scanner_real.joblib (else models/scanner.joblib) is used when present
+    and readable; otherwise the default (ocr_scanner.page.infer.load_model(): the one under
+    common.MODEL_ROOT). Note: .joblib files use pickle deserialisation, so model_root must be trusted."""
     from ocr_scanner import common
     from ocr_scanner.page import infer as scanner_infer
     root = os.path.abspath(model_root) if model_root else common.MODEL_ROOT
     if root != common.MODEL_ROOT:
         files = model_files(root)
         for key in ("scanner_real", "scanner_synthetic"):
-            if os.path.exists(files[key]):
-                return scanner_infer.load_model(files[key])
+            if os.path.isfile(files[key]):
+                model = scanner_infer.load_model(files[key])
+                if model is not None:
+                    return model
     return scanner_infer.load_model()
 
 
@@ -130,9 +138,9 @@ class OcrPipeline:
         else:
             det_path, rec_path = models.DET_CKPT, models.REC_CKPT  # looked up here so tests can replace them
             det_pre = rec_pre = None  # common.DET_PRETRAINED / REC_PRETRAINED
-        # a stage with no fine-tuned checkpoint in models/ocr keeps its pretrained weights
-        det = det_path if ft and os.path.exists(det_path) else None
-        rec = rec_path if ft and os.path.exists(rec_path) else None
+        # a stage with no valid fine-tuned checkpoint in models/ocr keeps its pretrained weights
+        det = det_path if ft and weights_file_ok(det_path) else None
+        rec = rec_path if ft and weights_file_ok(rec_path) else None
         if ft and rec is None and det is None:
             raise FileNotFoundError(f"no fine-tuned checkpoint in {os.path.dirname(rec_path)}; "
                                     "use weights='pretrained'")

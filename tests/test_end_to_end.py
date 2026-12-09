@@ -157,16 +157,64 @@ def test_runs_with_an_empty_home_and_no_network(tmp_path):
 
 # ---------------------------------------------------------------- the installed package, from elsewhere
 
+def _is_editable_for_repo(direct_url_text: str | None, repo: str = REPO) -> bool:
+    """True only for a PEP 610 editable install whose direct_url.json file:// URL resolves to `repo`."""
+    if not direct_url_text:
+        return False
+    try:
+        data = json.loads(direct_url_text)
+    except (TypeError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    dir_info = data.get("dir_info")
+    if not isinstance(dir_info, dict) or dir_info.get("editable") is not True:
+        return False
+    url = data.get("url")
+    if not isinstance(url, str) or not url:
+        return False
+    from urllib.parse import urlparse
+    from urllib.request import url2pathname
+    parsed = urlparse(url)
+    if parsed.scheme != "file" or parsed.netloc not in ("", "localhost"):
+        return False
+    target = os.path.realpath(url2pathname(parsed.path))
+    return target == os.path.realpath(repo)
+
+
+def _installed_location_ok(where: str, direct_url_text: str | None, repo: str = REPO) -> bool:
+    """A wheel install must live outside `repo`; a verified PEP 610 editable install of `repo`
+    legitimately resolves to `<repo>/src/ocr_scanner/__init__.py`."""
+    real_where = os.path.realpath(where)
+    real_repo = os.path.realpath(repo)
+    in_repo = real_where == real_repo or real_where.startswith(real_repo + os.sep)
+    if not in_repo:
+        return True
+    if not _is_editable_for_repo(direct_url_text, real_repo):
+        return False
+    expected = os.path.realpath(os.path.join(real_repo, "src", "ocr_scanner", "__init__.py"))
+    return real_where == expected
+
+
 def test_the_installed_package_works_from_outside_the_repository(tmp_path):
     """Run from an unrelated folder with a clean environment (no PYTHONPATH): only an installed package
     can be found there. Skipped when the tests run against src/ without `pip install`."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "OCR_MODEL_ROOT")}
-    probe = subprocess.run([sys.executable, "-c", "import ocr_scanner, os; print(os.path.abspath(ocr_scanner.__file__))"],
+    probe_code = (
+        "import importlib.metadata as md, json, os, ocr_scanner\n"
+        "try:\n"
+        "    direct_url = md.distribution('ocr-scanner').read_text('direct_url.json')\n"
+        "except Exception:\n"
+        "    direct_url = None\n"
+        "print(json.dumps({'where': os.path.abspath(ocr_scanner.__file__), 'direct_url': direct_url}))\n"
+    )
+    probe = subprocess.run([sys.executable, "-c", probe_code],
                            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=120)
     if probe.returncode != 0:
         pytest.skip("ocr_scanner is not installed (pip install .)")
-    where = probe.stdout.strip()
-    assert not where.startswith(REPO + os.sep), where  # the installed copy, not this checkout
+    info = json.loads(probe.stdout.strip().splitlines()[-1])
+    where = info["where"]
+    assert _installed_location_ok(where, info["direct_url"], REPO), info  # installed wheel or verified editable
     weights = os.path.join(os.path.dirname(where), "weights", "MANIFEST.json")
     assert os.path.exists(weights)
     r = subprocess.run(["ocr-scanner" if os.name != "nt" else "ocr-scanner.exe", sample("printed_receipt.png"),

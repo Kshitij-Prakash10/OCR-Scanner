@@ -58,6 +58,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import json
 import os
 import threading
 import time
@@ -155,22 +156,22 @@ def missing_weights() -> list[str]:
     one needs docTR's pretrained file, bundled in models/doctr (never docTR's download cache)."""
     ckpt = {"detector": DET_CKPT, "recogniser": REC_CKPT}  # looked up here so tests can replace the paths
     pretrained = {"detector": DET_PRETRAINED, "recogniser": REC_PRETRAINED}
-    return [stage for stage in ckpt if not os.path.exists(ckpt[stage]) and not weights_file_ok(pretrained[stage])]
+    return [stage for stage in ckpt if not weights_file_ok(ckpt[stage]) and not weights_file_ok(pretrained[stage])]
 
 
 def weights_file_ok(path: str) -> bool:
-    """A cached weights file that can be loaded: at least MIN_WEIGHTS_BYTES. A failed download leaves an
-    empty (or cut-off) file behind; it is treated as missing (and left in place)."""
+    """A cached weights file that can be loaded: a regular file of at least MIN_WEIGHTS_BYTES. A failed
+    download leaves an empty (or cut-off) file behind; it is treated as missing (and left in place)."""
     try:
-        return os.path.getsize(path) >= MIN_WEIGHTS_BYTES
+        return bool(path) and os.path.isfile(path) and os.path.getsize(path) >= MIN_WEIGHTS_BYTES
     except OSError:
         return False
 
 
 def model_names() -> dict:
     """Which weights each stage would use: "finetuned" when its checkpoint is in models/ocr."""
-    return {"detector": "finetuned" if os.path.exists(DET_CKPT) else "pretrained",
-            "recogniser": "finetuned" if os.path.exists(REC_CKPT) else "pretrained"}
+    return {"detector": "finetuned" if weights_file_ok(DET_CKPT) else "pretrained",
+            "recogniser": "finetuned" if weights_file_ok(REC_CKPT) else "pretrained"}
 
 
 def availability() -> Tuple[bool, Optional[str]]:
@@ -188,13 +189,82 @@ def availability() -> Tuple[bool, Optional[str]]:
     return True, None
 
 
+_MAX_JSON_META_BYTES = 10 * 1024 * 1024
+_HW_SINGLE_WEIGHTS = ("model.safetensors", "pytorch_model.bin")
+_HW_INDEX_FILES = ("model.safetensors.index.json", "pytorch_model.bin.index.json")
+
+
+def _load_json_dict(path: str) -> Optional[dict]:
+    try:
+        if not path or not os.path.isfile(path):
+            return None
+        size = os.path.getsize(path)
+        if size <= 0 or size > _MAX_JSON_META_BYTES:
+            return None
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _is_plain_filename(name: str) -> bool:
+    return (bool(name)
+            and name not in (".", "..")
+            and "/" not in name
+            and "\\" not in name
+            and not os.path.isabs(name)
+            and os.path.basename(name) == name
+            and os.path.dirname(name) == "")
+
+
+def _shard_index_ok(hw_dir: str, index_name: str) -> bool:
+    data = _load_json_dict(os.path.join(hw_dir, index_name))
+    if data is None:
+        return False
+    weight_map = data.get("weight_map")
+    if not isinstance(weight_map, dict) or not weight_map:
+        return False
+    shards: set[str] = set()
+    for tensor_name, shard in weight_map.items():
+        if not isinstance(tensor_name, str) or not tensor_name:
+            return False
+        if not isinstance(shard, str) or not _is_plain_filename(shard):
+            return False
+        if shard in ("config.json", index_name):
+            return False
+        shards.add(shard)
+    return all(weights_file_ok(os.path.join(hw_dir, shard)) for shard in shards)
+
+
+def _handwriting_weights_ok(path: str) -> bool:
+    """Check handwriting config.json plus either a valid single-file weight or a valid shard index."""
+    if not path:
+        return False
+    if os.path.basename(path) == "config.json" or path.endswith(".json"):
+        config_path, hw_dir = path, os.path.dirname(path)
+    else:
+        hw_dir, config_path = path, os.path.join(path, "config.json")
+    if _load_json_dict(config_path) is None:
+        return False
+    if any(weights_file_ok(os.path.join(hw_dir, w)) for w in _HW_SINGLE_WEIGHTS):
+        return True
+    return any(_shard_index_ok(hw_dir, idx) for idx in _HW_INDEX_FILES)
+
+
+def _v2_stage_ok(stage: str, path: str) -> bool:
+    if stage == "handwriting":
+        return _handwriting_weights_ok(path)
+    return weights_file_ok(path)
+
+
 def v2_problem() -> Optional[str]:
     """None when the v2 pipeline can be tried, else one short sentence why not. Imports nothing."""
     missing = _not_installed(V2_PACKAGES)
     if missing:
         return (f"Handwriting and turned pages need the {' and '.join(missing)} package on the server "
                 f"({V2_SETUP_HINT}).")
-    files = [stage for stage, path in V2_FILES.items() if not os.path.exists(path)]
+    files = [stage for stage, path in V2_FILES.items() if not _v2_stage_ok(stage, path)]
     if files:
         return f"The model files for {', '.join(files)} are not in the checkpoints folder."
     return _v2_error
@@ -239,26 +309,29 @@ def _load_v1() -> Any:
 def get_pipeline() -> Any:
     """The loaded pipeline (loads it on first use). Call with `_lock` held. Raises OcrUnavailable.
 
-    v2 is tried when its packages and files are there. If it then fails to load, the reason is kept
-    for the status endpoint and v1 is loaded instead, so the request is still answered (printed text
-    only). v2 is not tried again until the server is restarted."""
+    v2 is tried when its packages and files are there. If it then fails to load and v1 succeeds, the
+    reason is kept for the status endpoint and v1 is loaded instead, so the request is still answered
+    (printed text only) until restart. If both fail, _v2_error stays unset so v2 can retry after LOAD_RETRY."""
     global _pipeline, _load_error, _load_error_at, _v2_error
     if _pipeline is not None:
         return _pipeline
     ok, reason = availability()
     if not ok:
         raise OcrUnavailable(reason)
+    v2_err: Optional[str] = None
     if v2_problem() is None:
         try:
             _pipeline = _load_v2()
             _load_error = None
             return _pipeline
         except Exception as err:  # broken install, unreadable checkpoint, not enough memory, ...
-            _v2_error = ("The handwriting and orientation models could not be loaded "
-                         f"({type(err).__name__}); printed text only until the server is restarted.")
+            v2_err = ("The handwriting and orientation models could not be loaded "
+                      f"({type(err).__name__}); printed text only until the server is restarted.")
     try:
         _pipeline = _load_v1()
         _load_error = None
+        if v2_err is not None:
+            _v2_error = v2_err
     except Exception as err:  # broken install, unreadable checkpoint, ...
         _load_error = f"The text-reading models could not be loaded ({type(err).__name__})."
         _load_error_at = time.monotonic()

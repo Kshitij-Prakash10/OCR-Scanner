@@ -131,7 +131,7 @@
   "models/scanner_real_metrics.json": {
    "bytes": 2169,
    "sha256": "ba2b9f293a84f39dd66381f29821f1a3d399460579028178a1a77767705e215d",
-   "source": "page scanner fine-tuned on real photos (original project, models/scanner_real.joblib)"
+   "source": "held-out metrics of the real-photo fine-tuned page scanner"
   }
  }
 }

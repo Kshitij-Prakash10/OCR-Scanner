@@ -31,12 +31,13 @@ FLIP_MARGIN = 0.10  # flip when crops read this much more confidently upside dow
 
 def load_orient(ckpt: str | None = ORIENT_CKPT):
     """The classifier with outputs reordered to k = 0..3 quarter-turns counter-clockwise."""
+    if not ckpt or not os.path.isfile(ckpt):
+        raise FileNotFoundError(f"orientation checkpoint not found: {ckpt}")
     from doctr.models import classification
-    have = bool(ckpt) and os.path.exists(ckpt)
-    # with our checkpoint every weight is replaced, so docTR's file is never needed (keeps scan() offline)
-    model = getattr(classification, ORIENT_ARCH)(pretrained=not have)
-    if have:
-        model.load_state_dict(torch.load(ckpt, map_location="cpu")["model"])
+    # built empty (no docTR or backbone download) and filled strictly from our local checkpoint
+    model = getattr(classification, ORIENT_ARCH)(pretrained=False, pretrained_backbone=False)
+    state = torch.load(ckpt, map_location="cpu", weights_only=True)
+    model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state, strict=True)
     return model.eval()
 
 

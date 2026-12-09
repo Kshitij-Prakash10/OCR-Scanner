@@ -15,17 +15,26 @@ from ocr_scanner.common import DET_CKPT, MODEL_DIR, REC_CKPT  # noqa: F401  (mod
 
 DET_ARCH = "fast_base"  # chosen on validation in the original project
 REC_ARCH = "crnn_mobilenet_v3_large"
+MIN_WEIGHTS_BYTES = 1024  # the real files are megabytes; anything smaller is a broken or cut-off copy
+
+
+def weights_file_ok(path: str) -> bool:
+    """A weights file that can be loaded: a regular file of at least MIN_WEIGHTS_BYTES."""
+    try:
+        return bool(path) and os.path.isfile(path) and os.path.getsize(path) >= MIN_WEIGHTS_BYTES
+    except OSError:
+        return False
 
 
 def _load_checkpoint(model, ckpt: str):
     """Load a checkpoint ({"model": state_dict} or a plain state_dict); every weight must match (strict)."""
-    state = torch.load(ckpt, map_location="cpu")
+    state = torch.load(ckpt, map_location="cpu", weights_only=True)
     model.load_state_dict(state["model"] if isinstance(state, dict) and "model" in state else state, strict=True)
     return model
 
 
 def _pretrained_file(path: str) -> str:
-    if not os.path.exists(path):
+    if not weights_file_ok(path):
         raise FileNotFoundError(f"docTR pretrained weights not found: {path} (see weights/MANIFEST.json)")
     return path
 
@@ -34,24 +43,28 @@ def load_det(arch: str = DET_ARCH, ckpt: str | None = None, pretrained: str | No
     """Detection model. ckpt: a fine-tuned checkpoint; without one, docTR's pretrained weights from the
     bundled file (pretrained, default common.DET_PRETRAINED). A named but missing ckpt raises."""
     from doctr.models import detection
-    model = getattr(detection, arch)(pretrained=False, pretrained_backbone=False)
     if ckpt:
-        if not os.path.exists(ckpt):
+        if not os.path.isfile(ckpt):
             raise FileNotFoundError(ckpt)
-        return _load_checkpoint(model, ckpt)
-    return _load_checkpoint(model, _pretrained_file(pretrained or common.DET_PRETRAINED))
+        path = ckpt
+    else:
+        path = _pretrained_file(pretrained or common.DET_PRETRAINED)
+    model = getattr(detection, arch)(pretrained=False, pretrained_backbone=False)
+    return _load_checkpoint(model, path)
 
 
 def load_rec(arch: str = REC_ARCH, ckpt: str | None = None, pretrained: str | None = None):
     """Recognition model. ckpt: a fine-tuned checkpoint; without one, docTR's pretrained weights from the
     bundled file (pretrained, default common.REC_PRETRAINED). A named but missing ckpt raises."""
     from doctr.models import recognition
-    model = getattr(recognition, arch)(pretrained=False, pretrained_backbone=False)
     if ckpt:
-        if not os.path.exists(ckpt):
+        if not os.path.isfile(ckpt):
             raise FileNotFoundError(ckpt)
-        return _load_checkpoint(model, ckpt)
-    return _load_checkpoint(model, _pretrained_file(pretrained or common.REC_PRETRAINED))
+        path = ckpt
+    else:
+        path = _pretrained_file(pretrained or common.REC_PRETRAINED)
+    model = getattr(recognition, arch)(pretrained=False, pretrained_backbone=False)
+    return _load_checkpoint(model, path)
 
 
 def det_predictor(model, batch_size: int = 2):

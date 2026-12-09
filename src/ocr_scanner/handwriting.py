@@ -46,19 +46,26 @@ def prep_line(crop: np.ndarray) -> np.ndarray:
 class HandwritingReader:
     """Wraps processor + model. `read` takes RGB arrays or PIL images of single text lines."""
 
-    def __init__(self, path_or_name: str | None = None, revision: str | None = None, local_only: bool = False,
+    def __init__(self, path_or_name: str | None = None, revision: str | None = None, local_only: bool = True,
                  num_beams: int = 1, model_root: str | None = None):
         """num_beams: beam width of the decoder for read() (1: greedy, the default). An experiment, see
         the original project's README, "Handwriting decoding (experiment)". model_root: look for the fine-tuned copy there
-        (ocr_scanner.common.model_files) instead of HW_DIR; ignored when path_or_name is given."""
+        (ocr_scanner.common.model_files) instead of HW_DIR; ignored when path_or_name is given.
+        When path_or_name is None, only the local fine-tuned checkpoint directory is used (never Hugging Face Hub)."""
         from transformers import TrOCRProcessor, VisionEncoderDecoderModel
         if path_or_name is None:
             hw_dir = HW_DIR
             if model_root:
                 from ocr_scanner.common import model_files
                 hw_dir = model_files(model_root)["handwriting"]
-            path_or_name = hw_dir if os.path.exists(os.path.join(hw_dir, "config.json")) else HW_NAME
-        kw = {"local_files_only": local_only}
+            config_path = os.path.join(hw_dir, "config.json")
+            if not os.path.isfile(config_path):
+                raise FileNotFoundError(f"handwriting checkpoint not found: {config_path}")
+            path_or_name = hw_dir
+            effective_local_only = True
+        else:
+            effective_local_only = bool(local_only)
+        kw: dict = {"local_files_only": effective_local_only}
         if revision is None and path_or_name == HW_NAME:
             revision = HW_REVISION
         if revision and not os.path.isdir(path_or_name):
