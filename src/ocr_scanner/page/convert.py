@@ -29,6 +29,21 @@ def has_alpha(image: Image.Image) -> bool:
     return image.mode in _ALPHA_MODES or ("transparency" in image.info and image.mode in ("P", "RGB", "L", "1"))
 
 
+def _la_to_la(image: Image.Image) -> Image.Image:
+    """Unpremultiply a mode-'La' image to 'LA' (Pillow cannot convert 'La' directly to 'RGBA')."""
+    w, h = image.size
+    if w <= 0 or h <= 0:
+        return Image.new("LA", image.size)
+    raw = np.frombuffer(image.tobytes(), dtype=np.uint8).reshape(h, w, 2)
+    lum = raw[..., 0].astype(np.float64)
+    alpha = raw[..., 1]
+    unpre = np.zeros((h, w), dtype=np.uint8)
+    pos = alpha > 0
+    if pos.any():
+        unpre[pos] = np.clip(np.rint(lum[pos] * 255.0 / alpha[pos].astype(np.float64)), 0, 255).astype(np.uint8)
+    return Image.fromarray(np.stack([unpre, alpha], axis=-1))
+
+
 def alpha_to_rgb(image: Image.Image) -> Image.Image:
     """RGB copy of an image with transparency, decided pixel by pixel.
 
@@ -43,6 +58,8 @@ def alpha_to_rgb(image: Image.Image) -> Image.Image:
     Each pixel depends only on its own colour and alpha, so pixels elsewhere in the image never change
     it. (Until 2026-11 an image with no opaque pixel at all was composited on white instead, and adding
     one opaque pixel anywhere switched every half see-through pixel to its own colour.)"""
+    if image.mode == "La":
+        image = _la_to_la(image)
     a = np.asarray(image.convert("RGBA"))
     w = np.minimum(a[..., 3:].astype(np.float32) / ALPHA_FULL, 1.0)
     out = 255.0 + (a[..., :3].astype(np.float32) - 255.0) * w
@@ -63,7 +80,7 @@ def to_rgb(image: Image.Image) -> Image.Image:
         return alpha_to_rgb(image)
     if mode == "RGB":
         return image
-    if mode in _DEEP_MODES:
+    if mode in _DEEP_MODES or mode.startswith("I;16"):
         a = np.nan_to_num(np.asarray(image, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
         if a.size == 0:
             return Image.new("RGB", image.size)
@@ -79,7 +96,7 @@ def to_rgb(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-__all__ = ["to_rgb", "alpha_to_rgb", "has_alpha", "ALPHA_FULL"]
+__all__ = ["to_rgb", "to_rgb8", "alpha_to_rgb", "has_alpha", "ALPHA_FULL"]
 
 
 def to_rgb8(im: Image.Image) -> Image.Image:
@@ -98,14 +115,21 @@ def to_rgb8(im: Image.Image) -> Image.Image:
     if mode == "RGB":
         return im
     if mode.startswith("I;16") or mode in ("I", "F"):
-        a = np.asarray(im, dtype=np.float64)
-        top = float(a.max()) if a.size else 0.0
-        if mode.startswith("I;16"):
+        a = np.nan_to_num(np.asarray(im, dtype=np.float64), nan=0.0, posinf=0.0, neginf=0.0)
+        if not a.size:
+            return Image.new("RGB", im.size)
+        lo = float(a.min())
+        top = float(a.max())
+        if lo < 0:
+            return _grey_to_rgb((a - lo) / max(top - lo, 1.0) * 255.0)
+        if top <= 0.0:
+            full = 1.0
+        elif mode.startswith("I;16"):
             full = 65535.0
         elif mode == "I":  # 32-bit integers: 8-bit, 16-bit or wider values, judged by the largest one
             full = 255.0 if top <= 255 else 65535.0 if top <= 65535 else top
         else:  # float: 0..1 or 0..255 by convention, anything else by its own maximum
             full = 1.0 if top <= 1.0 else 255.0 if top <= 255 else top
-        grey = np.clip(np.nan_to_num(a) / full * 255.0 + 0.5, 0, 255).astype(np.uint8)
+        grey = np.clip(a / full * 255.0 + 0.5, 0, 255).astype(np.uint8)
         return Image.fromarray(grey).convert("RGB")
     return im.convert("RGB")

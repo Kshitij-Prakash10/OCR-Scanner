@@ -160,6 +160,9 @@ class OcrPipeline:
         uses them to score detection and the scanner-stage ablation without a second run.
         keep_page adds "page_image": the RGB array the boxes refer to (the photo, or the flattened page)."""
         t0 = time.perf_counter()
+        w0, h0 = image.size
+        if w0 <= 0 or h0 <= 0:
+            raise ValueError("image width and height must be positive")
         img = to_rgb(image)
         W0, H0 = img.size
         s = min(1.0, MAX_SIDE / max(W0, H0))

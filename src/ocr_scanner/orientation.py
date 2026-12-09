@@ -43,6 +43,8 @@ def load_orient(ckpt: str | None = ORIENT_CKPT):
 def letterbox(img: np.ndarray, size: int = SIZE) -> np.ndarray:
     """Resize keeping the aspect ratio and pad symmetrically with black to size x size."""
     h, w = img.shape[:2]
+    if w <= 0 or h <= 0:
+        raise ValueError("image width and height must be positive")
     s = size / max(h, w)
     nh, nw = max(1, int(round(h * s))), max(1, int(round(w * s)))
     out = np.zeros((size, size, 3), np.uint8)

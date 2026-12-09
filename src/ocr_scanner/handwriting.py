@@ -77,13 +77,15 @@ class HandwritingReader:
         prep applies prep_line first (the model is fine-tuned on lines prepared that way)."""
         if num_beams is None:
             num_beams = getattr(self, "num_beams", 1)
+        from ocr_scanner.page.convert import to_rgb
         out = []
-        arrs = [x if isinstance(x, np.ndarray) else np.asarray(x.convert("RGB")) for x in lines]
-        ims = [Image.fromarray(prep_line(a) if prep else a) for a in arrs]
+        rgb = lambda x: to_rgb(Image.fromarray(x) if isinstance(x, np.ndarray) else x)
+        ims = [Image.fromarray(prep_line(x if isinstance(x, np.ndarray) and x.dtype == np.uint8 and (x.ndim == 2 or x.shape[2:] == (3,)) else np.asarray(rgb(x))))
+               if prep else rgb(x) for x in lines]
         for i in range(0, len(ims), batch_size):
             px = self.processor(images=ims[i:i + batch_size], return_tensors="pt").pixel_values
             gen = self.model.generate(px, max_new_tokens=MAX_TOKENS, num_beams=num_beams, output_scores=True,
-                                      no_repeat_ngram_size=NO_REPEAT,
+                                      use_cache=True, no_repeat_ngram_size=NO_REPEAT,
                                       return_dict_in_generate=True)
             texts = self.processor.batch_decode(gen.sequences, skip_special_tokens=True)
             scores = self.model.compute_transition_scores(gen.sequences, gen.scores,
