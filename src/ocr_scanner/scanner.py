@@ -36,6 +36,8 @@ from ocr_scanner.pipeline import OcrPipeline, line_confidence, to_rgb  # noqa: F
 LOW_CONFIDENCE = 0.5  # lines below this are flagged
 ORIENT_MIN_CONF = 0.6  # a turn is applied only when the classifier is at least this sure
 HW_LINE_SHARE = 0.5  # a line is handwritten when its words' mean P(handwritten) reaches this
+NUMERIC_DISAGREE_MARGIN = 0.12  # extra handwriting confidence required to override differing printed digits
+PHANTOM_SHORT_CONF = 0.46  # low-confidence 1-2 char TrOCR hallucination threshold on inkless/speck crops
 _RULE_TEXT = re.compile(r"[-_=.:~\u2013\u2014\u00b7]{2,}")  # a printed reading of dashes / dots / rules only
 _LETTER = re.compile(r"[^\W\d_]")
 _ALNUM = re.compile(r"[^\W_]")
@@ -120,19 +122,26 @@ class Scanner:
             lines.append(entry)
         if hw_crops:
             for i, crop, (text, conf) in zip(hw_idx, hw_crops, self.hw.read(hw_crops)):
-                lines[i].update(handwriting_text=text, handwriting_confidence=round(conf, 4))
-                use_hw, why = choose_reading(lines[i]["text"], lines[i]["confidence"], text, conf, crop)
+                p_text, p_conf = lines[i]["text"], lines[i]["confidence"]
+                lines[i].update(handwriting_text=text, handwriting_confidence=round(conf, 4),
+                                numbers_disagree=common.numbers_disagree(p_text, text))
+                use_hw, why = choose_reading(p_text, p_conf, text, conf, crop)
                 if why:
                     lines[i]["handwriting_rejected"] = why
                 elif use_hw:
-                    lines[i].update(printed_text=lines[i]["text"], printed_confidence=lines[i]["confidence"],
+                    lines[i].update(printed_text=p_text, printed_confidence=p_conf,
                                     text=text, confidence=round(conf, 4), script="handwritten")
         routed = self.clf is not None and self.hw is not None  # else "printed" only means "not checked"
         misread = getattr(self, "flag_misread_digits", None)
         misread = common.FLAG_MISREAD_DIGITS if misread is None else misread
         for ln in lines:
+            ln.setdefault("numbers_disagree", False)
+            min_nc = common.printed_min_number_confidence(ln, words=words)
+            ln["min_number_confidence"] = round(min_nc, 4) if min_nc is not None else None
+            reasons = common.line_confirm_reasons(ln, words=words, script_known=routed, flag_misread_digits=misread)
+            ln["confirm_reasons"] = reasons
             ln["low_confidence"] = bool(ln["confidence"] < LOW_CONFIDENCE)
-            ln["confirm_numbers"] = confirm_numbers(ln, script_known=routed, flag_misread_digits=misread)
+            ln["confirm_numbers"] = bool(reasons)
             ln["has_numbers"] = has_number_or_unit(ln["text"])
         lines = drop_empty_lines(lines, words)
         return {"text": "\n".join(ln["text"] for ln in lines), "confidences": [ln["confidence"] for ln in lines],
@@ -168,27 +177,61 @@ def is_routed(share: float) -> bool:
     return share >= HW_LINE_SHARE
 
 
+def has_handwriting_ink(crop: np.ndarray | None) -> bool:
+    """True when a line crop contains enough dark stroke contrast and vertical span for real characters.
+
+    Preserves faint genuine '1' strokes and narrow upright digits while flagging blank strips and tiny
+    1-3 px dust specks on which TrOCR hallucinates '1' at ~0.33 confidence."""
+    if crop is None or crop.size == 0:
+        return False
+    g = crop.astype(np.float32).mean(2) if crop.ndim == 3 else crop.astype(np.float32)
+    paper = float(np.median(g))
+    dark = float(np.percentile(g, 1))
+    contrast = paper - dark
+    if contrast < 16.0:
+        return False
+    ink = g < (paper - max(12.0, 0.35 * contrast))
+    H, W = ink.shape
+    ink_pixels = int(ink.sum())
+    rows = np.flatnonzero(ink.any(1))
+    if len(rows) == 0:
+        return False
+    v_span = int(rows[-1] - rows[0] + 1)
+    min_span = min(5, max(2, int(round(0.20 * H))))
+    return bool(ink_pixels >= 10 and v_span >= min_span)
+
+
 def choose_reading(printed_text: str, printed_confidence: float, handwriting_text: str,
-                   handwriting_confidence: float, crop: np.ndarray | None = None) -> tuple[bool, str]:
+                   handwriting_confidence: float, crop: np.ndarray | None = None, *,
+                   numeric_margin: float = NUMERIC_DISAGREE_MARGIN) -> tuple[bool, str]:
     """For a routed line: (use the handwriting reading?, why it was rejected or "").
 
     The handwriting reading is rejected when keep_printed says the printed reading must stay (rules and
-    dashes). Otherwise, when exactly one of the two readings is empty, the other one is used whatever the
-    confidences (an empty line is dropped from the result, so choosing it would lose the line); else the
-    handwriting reading is used when its confidence is strictly higher than the printed line's
-    confidence (ocr_scanner.pipeline.line_confidence; chosen on validation). Scanner.run and the annotated-crop
-    benchmark of the original project both call this, so they cannot diverge."""
+    dashes), or when a crop lacks character ink and TrOCR returned a short low-confidence phantom token
+    (such as '1' at ~0.33 on blank crops or specks). When one reading is empty and the other is valid,
+    the non-empty one is kept. When both readings are non-empty and their numeric values disagree,
+    handwriting must exceed printed confidence by numeric_margin to replace printed digits."""
     keep, why = keep_printed(printed_text, handwriting_text, crop)
     if keep:
         return False, why
-    printed_empty, hw_empty = not (printed_text or "").strip(), not (handwriting_text or "").strip()
-    if printed_empty != hw_empty:
-        return printed_empty, ""
+    p_clean = (printed_text or "").strip()
+    h_clean = (handwriting_text or "").strip()
+    printed_empty, hw_empty = not p_clean, not h_clean
+    if hw_empty:
+        return False, ""
+    if crop is not None and not has_handwriting_ink(crop):
+        compact_hw = "".join(h_clean.split())
+        if len(compact_hw) <= 2 and handwriting_confidence < PHANTOM_SHORT_CONF:
+            return False, "crop lacks handwriting ink for short low-confidence reading"
+    if printed_empty:
+        return True, ""
+    if common.numbers_disagree(p_clean, h_clean):
+        return bool(handwriting_confidence >= printed_confidence + numeric_margin), ""
     return bool(handwriting_confidence > printed_confidence), ""
 
 
 def confirm_numbers(ln: dict, script_known: bool | None = None, misread_digits: bool = False, *,
-                    flag_misread_digits: bool | None = None) -> bool:
+                    flag_misread_digits: bool | None = None, words: list[dict] | None = None) -> bool:
     """Must a person check this line's numbers against the page, whatever its confidence?
 
     The decision is ocr_scanner.common.line_confirm_numbers (torch-free; see there). flag_misread_digits (the
@@ -197,7 +240,7 @@ def confirm_numbers(ln: dict, script_known: bool | None = None, misread_digits: 
     name. Here both default to False: say which setting you mean (Scanner passes its own).
     """
     flag = misread_digits if flag_misread_digits is None else flag_misread_digits
-    return line_confirm_numbers(ln, script_known=script_known, flag_misread_digits=flag)
+    return line_confirm_numbers(ln, script_known=script_known, flag_misread_digits=flag, words=words)
 
 
 def looks_like_rule(crop: np.ndarray) -> bool:
