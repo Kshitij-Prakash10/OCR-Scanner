@@ -84,7 +84,16 @@ class Scanner:
             k, conf = O.predict_k(self.orient, img)
             pre["orientation_confidence"] = round(conf, 4)
             if k and conf >= ORIENT_MIN_CONF:
-                img, pre["quarter_turns"] = O.upright(img, k), k
+                h_in, w_in = img.shape[:2]
+                aspect = max(h_in, w_in) / max(1, min(h_in, w_in))
+                needs_verify = (aspect >= 2.5 or min(h_in, w_in) < 300 or conf < 0.96)
+                if needs_verify and hasattr(self.ocr, "detect") and hasattr(self.ocr, "recognise"):
+                    accept, details = O.verify_turn(self.ocr, img, k)
+                    pre["turn_check"] = details
+                    if accept:
+                        img, pre["quarter_turns"] = O.upright(img, k), k
+                else:
+                    img, pre["quarter_turns"] = O.upright(img, k), k
         if self.do_deskew:
             img, angle = O.deskew(img)
             pre["deskew_degrees"] = round(angle, 2)

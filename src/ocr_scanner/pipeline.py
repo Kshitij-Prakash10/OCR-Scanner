@@ -100,6 +100,68 @@ def load_scanner_model(model_root: str | None = None):
     return scanner_infer.load_model()
 
 
+def split_merged_boxes(img: np.ndarray, boxes: np.ndarray, scores: np.ndarray,
+                       min_gap_ratio: float = 0.48) -> tuple[np.ndarray, np.ndarray]:
+    """Opt-in helper (E-12): split wide boxes at demonstrable internal whitespace valleys without splitting
+    decimals, thousands separators, dates, or normal single words."""
+    out_b: list[np.ndarray] = []
+    out_s: list[float] = []
+    for box, sc in zip(boxes, scores):
+        x0, y0, x1, y1 = [float(v) for v in box]
+        w, h = x1 - x0, y1 - y0
+        if w < 4.0 * max(h, 1.0) or h < 8.0:
+            out_b.append(box)
+            out_s.append(float(sc))
+            continue
+        crop = img[int(y0):int(np.ceil(y1)), int(x0):int(np.ceil(x1))]
+        if crop.size == 0:
+            out_b.append(box)
+            out_s.append(float(sc))
+            continue
+        g = crop.astype(np.float32).mean(2) if crop.ndim == 3 else crop.astype(np.float32)
+        paper, dark = float(np.percentile(g, 90)), float(np.percentile(g, 5))
+        if paper - dark < 35.0:
+            out_b.append(box)
+            out_s.append(float(sc))
+            continue
+        col_ink = (g < (paper - 0.35 * (paper - dark))).any(axis=0)
+        nz = np.flatnonzero(col_ink)
+        if len(nz) < 2:
+            out_b.append(box)
+            out_s.append(float(sc))
+            continue
+        inner = ~col_ink[nz[0]:nz[-1] + 1]
+        min_gap = max(3, int(round(min_gap_ratio * h)))
+        cuts: list[int] = []
+        run_start = -1
+        for idx, is_empty in enumerate(inner):
+            if is_empty and run_start < 0:
+                run_start = idx
+            elif not is_empty and run_start >= 0:
+                run_len = idx - run_start
+                if run_len >= min_gap:
+                    cuts.append(int(nz[0] + run_start + run_len // 2))
+                run_start = -1
+        if not cuts:
+            out_b.append(box)
+            out_s.append(float(sc))
+            continue
+        edges = [0] + cuts + [crop.shape[1]]
+        parts = []
+        for a, b in zip(edges, edges[1:]):
+            seg = np.flatnonzero(col_ink[a:b])
+            if len(seg) >= max(3, int(round(0.35 * h))):
+                parts.append(np.array([x0 + a + seg[0], y0, x0 + a + seg[-1] + 1, y1], float))
+        if len(parts) >= 2:
+            for p in parts:
+                out_b.append(p)
+                out_s.append(float(sc))
+        else:
+            out_b.append(box)
+            out_s.append(float(sc))
+    return (np.asarray(out_b, float).reshape(-1, 4), np.asarray(out_s, float)) if out_b else (boxes, scores)
+
+
 class OcrPipeline:
     """Holds the three models. `run` is safe to call repeatedly."""
 
@@ -140,17 +202,57 @@ class OcrPipeline:
         return cls(models.load_det(ckpt=det, pretrained=det_pre), models.load_rec(ckpt=rec, pretrained=rec_pre),
                    use_scanner, name, model_root=model_root)
 
-    def detect(self, img: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Word boxes (N, 4) in pixels of img and their detection scores."""
-        out = self.det([img])[0]["words"]
-        H, W = img.shape[:2]
-        boxes = np.clip(out[:, :4] * np.array([W, H, W, H]), 0, [W, H, W, H])
-        keep = (boxes[:, 2] - boxes[:, 0] >= MIN_BOX) & (boxes[:, 3] - boxes[:, 1] >= MIN_BOX)
-        return boxes[keep], out[keep, 4]
+    def detect(self, img: np.ndarray, *, pad_small: bool = True) -> tuple[np.ndarray, np.ndarray]:
+        """Word boxes (N, 4) in pixels of img and their detection scores.
 
-    def recognise(self, img: np.ndarray, boxes: np.ndarray) -> list[tuple[str, float]]:
+        For tightly cropped small inputs (long side < 640 px), pads detection-only onto a 1024 px
+        border-median canvas so docTR's detector does not upscale large glyphs and split them into
+        characters; predicted boxes are mapped back and clipped to the original image bounds."""
+        H, W = img.shape[:2]
+        if pad_small and max(H, W) < 640:
+            ring = np.concatenate([img[0, :], img[-1, :], img[:, 0], img[:, -1]], axis=0)
+            bg = np.median(ring, axis=0).astype(np.uint8)
+            cw, ch = max(W, 1024), max(H, 1024)
+            ox, oy = (cw - W) // 2, (ch - H) // 2
+            canvas = np.empty((ch, cw, 3), np.uint8)
+            canvas[:] = bg
+            canvas[oy:oy + H, ox:ox + W] = img
+            out = self.det([canvas])[0]["words"]
+            boxes = out[:, :4] * np.array([cw, ch, cw, ch]) - np.array([ox, oy, ox, oy])
+            boxes = np.clip(boxes, 0, [W, H, W, H])
+        else:
+            out = self.det([img])[0]["words"]
+            boxes = np.clip(out[:, :4] * np.array([W, H, W, H]), 0, [W, H, W, H])
+        keep = (boxes[:, 2] - boxes[:, 0] >= MIN_BOX) & (boxes[:, 3] - boxes[:, 1] >= MIN_BOX)
+        boxes, scores = boxes[keep], out[keep, 4]
+        if getattr(self, "split_merged", False) and len(boxes):
+            boxes, scores = split_merged_boxes(img, boxes, scores)
+        return boxes, scores
+
+    def recognise(self, img: np.ndarray, boxes: np.ndarray, *,
+                  read_vertical: bool = True) -> list[tuple[str, float]]:
         crops = [img[int(y0):int(np.ceil(y1)), int(x0):int(np.ceil(x1))] for x0, y0, x1, y1 in boxes]
-        return [(t, float(c)) for t, c in self.rec(crops)] if crops else []
+        if not crops:
+            return []
+        recs = [(t, float(c)) for t, c in self.rec(crops)]
+        if read_vertical:
+            tall_idx = [
+                i for i, (crop, (txt, conf)) in enumerate(zip(crops, recs))
+                if crop.shape[0] >= 40 and crop.shape[0] >= 2.2 * max(1, crop.shape[1])
+                and (not txt.strip() or conf < 0.60)
+            ]
+            if tall_idx:
+                rot_crops = []
+                for i in tall_idx:
+                    rot_crops.append(np.ascontiguousarray(np.rot90(crops[i], -1)))
+                    rot_crops.append(np.ascontiguousarray(np.rot90(crops[i], 1)))
+                rot_recs = [(t, float(c)) for t, c in self.rec(rot_crops)]
+                for pos, i in enumerate(tall_idx):
+                    cand_a, cand_b = rot_recs[2 * pos], rot_recs[2 * pos + 1]
+                    best_t, best_c = cand_a if cand_a[1] >= cand_b[1] else cand_b
+                    if len(best_t.strip()) >= 2 and best_c >= recs[i][1] + 0.12:
+                        recs[i] = (best_t, best_c)
+        return recs
 
     def run(self, image: Image.Image, keep_first_pass: bool = False, keep_page: bool = False) -> dict:
         """Full pipeline on one photo or scan. Returns the result dict described in README.md.
