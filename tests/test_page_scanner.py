@@ -329,7 +329,7 @@ def test_a_failure_inside_detection_is_logged_not_swallowed(monkeypatch, caplog,
     if infer.load_model() is None:
         pytest.skip("no scanner model file")
     monkeypatch.setattr(infer, "detect", broken)
-    with caplog.at_level("WARNING", logger="healthdiary.scanner"):
+    with caplog.at_level("WARNING", logger="ocr_scanner.page"):
         res = infer.scan(sample.image, "gray")
     assert res["method"] == "fallback"
     assert any("RuntimeError" in r.getMessage() and "bad quad" in r.getMessage() for r in caplog.records)

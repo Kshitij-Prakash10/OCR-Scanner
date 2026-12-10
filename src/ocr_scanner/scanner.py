@@ -78,6 +78,9 @@ class Scanner:
 
     def run(self, image: Image.Image) -> dict:
         t0 = time.perf_counter()
+        w0, h0 = image.size
+        if w0 <= 0 or h0 <= 0:
+            raise ValueError("image width and height must be positive")
         img = np.asarray(to_rgb(image))
         pre = {"quarter_turns": 0, "orientation_confidence": None, "deskew_degrees": 0.0}
         if self.orient is not None:

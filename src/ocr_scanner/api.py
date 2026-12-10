@@ -466,22 +466,23 @@ def _read_upload():
     if len(data) > MAX_BYTES:
         return _err("file is larger than 10 MB", 413)
     try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            im = Image.open(io.BytesIO(data))
-            if im.format not in FORMATS:
-                return _err("file must be a JPEG, PNG or WebP image", 400)
-            problem = image_size_problem(im.format, *im.size)
-            if problem:
-                return _err(problem, 400)
-            # Only the file header has been read so far. Decoding can take a lot of memory and time, so
-            # it is not done when OCR cannot run here anyway.
-            if _pipeline is None:
-                ok, reason = availability()
-                if not ok:
-                    return _err(reason, 503)
-            im = ImageOps.exif_transpose(im)
-            im.load()
+        im = Image.open(io.BytesIO(data))
+        pil_limit = Image.MAX_IMAGE_PIXELS
+        if pil_limit is not None and im.size[0] * im.size[1] > pil_limit:
+            return _err("image has too many pixels", 400)
+        if im.format not in FORMATS:
+            return _err("file must be a JPEG, PNG or WebP image", 400)
+        problem = image_size_problem(im.format, *im.size)
+        if problem:
+            return _err(problem, 400)
+        # Only the file header has been read so far. Decoding can take a lot of memory and time, so
+        # it is not done when OCR cannot run here anyway.
+        if _pipeline is None:
+            ok, reason = availability()
+            if not ok:
+                return _err(reason, 503)
+        im = ImageOps.exif_transpose(im)
+        im.load()
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):  # Pillow's own pixel limit
         return _err("image has too many pixels", 400)
     except UnidentifiedImageError:

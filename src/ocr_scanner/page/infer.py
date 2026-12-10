@@ -254,6 +254,9 @@ def scan(image: Image.Image, mode: str = "gray") -> dict:
     """
     if mode not in enh.MODES:
         raise ValueError(f"mode must be one of {enh.MODES}")
+    w0, h0 = image.size
+    if w0 <= 0 or h0 <= 0:
+        raise ValueError("image width and height must be positive")
     img = to_rgb(image)  # alpha on white, 16-bit and float grey scaled (a plain convert loses them)
     W, H = img.size
     model = load_model()

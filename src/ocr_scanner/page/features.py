@@ -27,7 +27,18 @@ def _sobel(a: np.ndarray) -> np.ndarray:
     return np.hypot(ndi.sobel(a, 0, mode="nearest"), ndi.sobel(a, 1, mode="nearest"))
 
 
-FEATURE_NAMES: list[str] = []
+FEATURE_NAMES: tuple[str, ...] = (
+    "r", "g", "b", "lum", "sat", "chroma", "opp_a", "opp_b",
+    "d_border", "d_centre", "lum_minus_border", "lum_minus_centre", "lum_rank", "lum_over_max",
+    "rn", "gn", "d_border_chroma", "d_centre_chroma",
+    "lum_over_localmax15", "lum_over_localmax31",
+    "lum_mean5", "dborder_mean5", "lum_mean11", "dborder_mean11", "lum_mean25", "dborder_mean25",
+    "lum_std3", "lum_std7", "lum_std15",
+    "sat_mean7",
+    "grad", "grad_mean5",
+    "texture", "texture_mean5", "texture_mean13",
+    "x", "y", "d_edge", "d_centre_pos",
+)
 
 
 def compute(img: Image.Image, grid: int = GRID) -> tuple[np.ndarray, tuple[int, int]]:
@@ -85,16 +96,12 @@ def compute(img: Image.Image, grid: int = GRID) -> tuple[np.ndarray, tuple[int, 
     f["y"] = (yy + 0.5) / gh
     f["d_edge"] = np.minimum.reduce([xx + 0.5, yy + 0.5, gw - xx - 0.5, gh - yy - 0.5]) / max(gw, gh)
     f["d_centre_pos"] = np.hypot(f["x"] - 0.5, f["y"] - 0.5)
-    if not FEATURE_NAMES:
-        FEATURE_NAMES.extend(f)
     X = np.stack([f[k].astype(np.float32) for k in FEATURE_NAMES], -1).reshape(-1, len(FEATURE_NAMES))
     return X, (gw, gh)
 
 
 def feature_names() -> list[str]:
     """Names of the columns returned by compute()."""
-    if not FEATURE_NAMES:
-        compute(Image.new("RGB", (32, 24), (128, 128, 128)))
     return list(FEATURE_NAMES)
 
 
