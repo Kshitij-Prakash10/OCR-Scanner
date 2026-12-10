@@ -32,6 +32,8 @@ SCAN_MIN_TEXT_INSIDE = 0.98  # share of detected word centres that must lie insi
 SCAN_MAX_AREA = 0.9  # a quad covering more of the photo than this changes nothing useful; skip the warp
 SCAN_MIN_WORDS_KEPT = 0.98  # the flattened page must keep this share of the words found on the photo
 SCAN_MIN_CONF_GAIN = 0.02  # ... and its mean recognition confidence must beat the photo's by this much (set on validation)
+SCAN_MAX_WARP_SLOPE_DEG = 3.0  # residual row tilt beyond which a warp must not worsen horizontal lines
+SCAN_MAX_SLOPE_WORSEN_DEG = 2.0  # maximum allowed tilt increase (deg) introduced by a candidate warp
 MIN_BOX = 3  # px
 
 
@@ -64,6 +66,144 @@ def _inside(points: np.ndarray, quad: np.ndarray) -> np.ndarray:
     cross = np.stack([(b[0] - a[0]) * (points[:, 1] - a[1]) - (b[1] - a[1]) * (points[:, 0] - a[0])
                       for a, b in zip(quad, np.roll(quad, -1, 0))], 1)
     return (cross >= -1e-9).all(1) | (cross <= 1e-9).all(1)
+
+
+def _row_slope_deg(boxes: np.ndarray) -> float:
+    """Median baseline angle (degrees) across adjacent horizontally overlapping word pairs."""
+    boxes = np.asarray(boxes, float).reshape(-1, 4)
+    n = len(boxes)
+    if n < 3:
+        return 0.0
+    cx = (boxes[:, 0] + boxes[:, 2]) / 2.0
+    cy = (boxes[:, 1] + boxes[:, 3]) / 2.0
+    h = np.maximum(boxes[:, 3] - boxes[:, 1], 1e-6)
+    med_h = float(np.median(h))
+    order = np.argsort(cx, kind="stable")
+    angles: list[float] = []
+    for pos_i in range(n):
+        i = int(order[pos_i])
+        best_j = -1
+        best_gap = np.inf
+        for pos_j in range(pos_i + 1, n):
+            j = int(order[pos_j])
+            gap = boxes[j, 0] - boxes[i, 2]
+            if gap < -0.25 * min(h[i], h[j]):
+                continue
+            if gap > 6.0 * max(h[i], h[j]):
+                if gap > 6.0 * max(h[i], med_h):
+                    break
+                continue
+            if min(h[i], h[j]) < 0.50 * max(h[i], h[j]):
+                continue
+            ov = min(boxes[i, 3], boxes[j, 3]) - max(boxes[i, 1], boxes[j, 1])
+            if ov < 0.12 * min(h[i], h[j]):
+                continue
+            dx = cx[j] - cx[i]
+            if dx <= 0.40 * min(h[i], h[j]):
+                continue
+            ang = float(np.degrees(np.arctan2(cy[j] - cy[i], dx)))
+            if abs(ang) > 25.0:
+                continue
+            if gap < best_gap:
+                best_gap = gap
+                best_j = j
+        if best_j >= 0:
+            angles.append(float(np.degrees(np.arctan2(cy[best_j] - cy[i], cx[best_j] - cx[i]))))
+    return float(np.median(angles)) if len(angles) >= 2 else 0.0
+
+
+def _project_boxes_homography(boxes: np.ndarray, H_mat: np.ndarray) -> np.ndarray:
+    """Project axis-aligned boxes (N, 4) through 3x3 homography H_mat into axis-aligned bounds (N, 4)."""
+    boxes = np.asarray(boxes, float).reshape(-1, 4)
+    if len(boxes) == 0:
+        return np.zeros((0, 4), float)
+    x0, y0, x1, y1 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+    corners = np.stack([
+        np.stack([x0, y0], 1),
+        np.stack([x1, y0], 1),
+        np.stack([x1, y1], 1),
+        np.stack([x0, y1], 1),
+    ], 1).reshape(-1, 2)
+    hc = np.hstack([corners, np.ones((len(corners), 1))]) @ H_mat.T
+    proj = (hc[:, :2] / np.where(np.abs(hc[:, 2:]) > 1e-12, hc[:, 2:], 1e-12)).reshape(-1, 4, 2)
+    return np.stack([proj[:, :, 0].min(1), proj[:, :, 1].min(1), proj[:, :, 0].max(1), proj[:, :, 1].max(1)], 1)
+
+
+def _warp_shears_rows(orig_slope_deg: float, warp_slope_deg: float) -> bool:
+    return (abs(warp_slope_deg) > SCAN_MAX_WARP_SLOPE_DEG
+            and abs(warp_slope_deg) > abs(orig_slope_deg) + SCAN_MAX_SLOPE_WORSEN_DEG)
+
+
+def _box_to_quad(box) -> np.ndarray:
+    x0, y0, x1, y1 = box
+    return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float)
+
+
+def map_source_to_input(pts: np.ndarray, steps: list[dict]) -> np.ndarray:
+    """Invert an ordered sequence of forward preprocessing steps (upright / rotate) back to EXIF-transposed input px."""
+    out = np.asarray(pts, float).reshape(-1, 2).copy()
+    if len(out) == 0 or not steps:
+        return out
+    for step in reversed(steps):
+        op = step["op"]
+        w_pre, h_pre = float(step["w"]), float(step["h"])
+        if op == "upright":
+            k = int(step["k"]) % 4
+            x, y = out[:, 0], out[:, 1]
+            if k == 1:
+                out = np.stack([y, h_pre - x], 1)
+            elif k == 2:
+                out = np.stack([w_pre - x, h_pre - y], 1)
+            elif k == 3:
+                out = np.stack([w_pre - y, x], 1)
+        elif op == "rotate":
+            angle = float(step["angle"])
+            if angle != 0.0:
+                import cv2
+                M = cv2.getRotationMatrix2D((w_pre / 2.0, h_pre / 2.0), angle, 1.0)
+                c, s = abs(M[0, 0]), abs(M[0, 1])
+                nw, nh = int(h_pre * s + w_pre * c), int(h_pre * c + w_pre * s)
+                M[0, 2] += nw / 2.0 - w_pre / 2.0
+                M[1, 2] += nh / 2.0 - h_pre / 2.0
+                M3 = np.vstack([M, [0.0, 0.0, 1.0]])
+                Minv = np.linalg.inv(M3)
+                cv_pts = np.hstack([out - 0.5, np.ones((len(out), 1))]) @ Minv.T
+                out = cv_pts[:, :2] + 0.5
+    return out
+
+
+def apply_input_transform(result: dict, *, input_width: int, input_height: int,
+                          steps: list[dict] | None = None) -> dict:
+    """Populate additive input-frame dimensions and quadrilaterals by inverting preprocessing steps."""
+    steps = steps or []
+    result["input"] = {"width": int(input_width), "height": int(input_height)}
+    for w in result.get("words", []):
+        sq = w.get("source_quad")
+        pts = np.asarray(sq, float) if sq is not None else _box_to_quad(w["box"])
+        w["input_quad"] = map_source_to_input(pts, steps).round(1).tolist()
+    for ln in result.get("lines", []):
+        sq = ln.get("source_quad")
+        if sq is not None:
+            pts = np.asarray(sq, float)
+        elif ln.get("words") and result.get("words"):
+            w_quads = [result["words"][idx].get("source_quad") for idx in ln["words"]
+                       if 0 <= idx < len(result["words"])]
+            if all(q is not None for q in w_quads) and w_quads:
+                all_pts = np.asarray(w_quads, float).reshape(-1, 2)
+                pts = _box_to_quad([all_pts[:, 0].min(), all_pts[:, 1].min(),
+                                    all_pts[:, 0].max(), all_pts[:, 1].max()])
+            else:
+                pts = _box_to_quad(ln["box"])
+        else:
+            pts = _box_to_quad(ln["box"])
+        ln["input_quad"] = map_source_to_input(pts, steps).round(1).tolist()
+    sc = result.get("scanner")
+    if isinstance(sc, dict):
+        if sc.get("corners") is not None:
+            sc["input_corners"] = map_source_to_input(np.asarray(sc["corners"], float), steps).round(1).tolist()
+        else:
+            sc["input_corners"] = None
+    return result
 
 
 def scanner_decision(page: dict, boxes: np.ndarray, W: int, H: int) -> tuple[bool, str]:
@@ -152,68 +292,116 @@ class OcrPipeline:
         crops = [img[int(y0):int(np.ceil(y1)), int(x0):int(np.ceil(x1))] for x0, y0, x1, y1 in boxes]
         return [(t, float(c)) for t, c in self.rec(crops)] if crops else []
 
-    def run(self, image: Image.Image, keep_first_pass: bool = False, keep_page: bool = False) -> dict:
+    def run(self, image: Image.Image, keep_first_pass: bool = False, keep_page: bool = False, *,
+            scanner_hint: dict | None = None) -> dict:
         """Full pipeline on one photo or scan. Returns the result dict described in README.md.
 
-        keep_first_pass adds "first_pass_boxes" (the detector's word boxes on the uncropped photo, in
-        source pixels) and "first_pass_text" (the text read without the scanner's crop); the evaluation
-        uses them to score detection and the scanner-stage ablation without a second run.
-        keep_page adds "page_image": the RGB array the boxes refer to (the photo, or the flattened page)."""
+        Coordinate frames:
+          - "page": final working image read by OCR (<= 2400 px long side, or warped page up to 2000 px);
+            words[].box and lines[].box live in this frame.
+          - "source": image entering OcrPipeline.run before working downscale (after any v2 upright/deskew);
+            words[].source_quad and scanner.corners live in this frame.
+          - "input": EXIF-transposed upload entering the pipeline (identical to source in v1; inverted across
+            deskew and quarter-turns in v2); words[].input_quad, lines[].input_quad and scanner.input_corners
+            live in this frame."""
         t0 = time.perf_counter()
         img = to_rgb(image)
         W0, H0 = img.size
         s = min(1.0, MAX_SIDE / max(W0, H0))
         if s < 1:
-            img = img.resize((max(1, int(W0 * s)), max(1, int(H0 * s))), Image.BOX, reducing_gap=3.0)
+            img = img.resize((max(1, round(W0 * s)), max(1, round(H0 * s))), Image.BOX, reducing_gap=3.0)
         W, H = img.size
+        sx, sy = W / W0, H / H0
+        scale_xy = np.array([sx, sy], float)
+        scale_box = np.array([sx, sy, sx, sy], float)
         arr = np.asarray(img)
+        det_calls, rec_calls, page_det_calls = 0, 0, 0
         boxes, scores = self.detect(arr)
+        det_calls += 1
         rec = self.recognise(arr, boxes)
-        first_pass = (boxes / s).round(1).tolist()
+        rec_calls += 1
+        first_pass = (boxes / scale_box).round(1).tolist()
         first_text = "\n".join(" ".join(rec[w][0] for w in ln) for ln in group_lines(boxes))
         scan = {"used": False, "reason": "scanner stage disabled", "page_found": None, "confidence": None,
-                "corners": None}
+                "corners": None, "input_corners": None}
         to_source = None  # maps page pixels back to the pixels of the working photo
-        if self.use_scanner and self.scanner_model is not None:
+        if self.use_scanner and (self.scanner_model is not None or scanner_hint is not None):
             from ocr_scanner.page import geometry as geo
             from ocr_scanner.page import infer as scanner_infer
-            page = scanner_infer.detect(img, self.scanner_model)
+            if scanner_hint is not None:
+                hint_src = np.asarray(scanner_hint["corners_source"], float)
+                hint_work = geo.order_corners(hint_src * scale_xy) if bool(scanner_hint["page_found"]) else hint_src * scale_xy
+                page = {"page_found": bool(scanner_hint["page_found"]),
+                        "confidence": float(scanner_hint["confidence"]),
+                        "corners": hint_work}
+            else:
+                page = scanner_infer.detect(img, self.scanner_model)
+                page_det_calls += 1
             used, reason = scanner_decision(page, boxes, W, H)
+            corners_src = (np.asarray(page["corners"], float) / scale_xy).round(1).tolist()
             scan = {"used": used, "reason": reason, "page_found": bool(page["page_found"]),
                     "confidence": round(float(page["confidence"]), 3),
-                    "corners": (np.asarray(page["corners"], float) / s).round(1).tolist()}
-            if used:  # read the flattened page too, and keep it only if it reads at least as well
+                    "corners": corners_src, "input_corners": corners_src}
+            if used:
                 q = np.asarray(page["corners"], float)
-                flat = geo.warp(img, q)
-                pw, ph = flat.size
-                arr2 = np.asarray(flat)
-                boxes2, scores2 = self.detect(arr2)
-                rec2 = self.recognise(arr2, boxes2)
-                c1, c2 = _mean_conf(rec), _mean_conf(rec2)
-                scan["read_confidence"] = {"whole_photo": round(c1, 4), "crop": round(c2, 4)}
-                if len(boxes2) >= SCAN_MIN_WORDS_KEPT * len(boxes) and c2 >= c1 + SCAN_MIN_CONF_GAIN:
-                    to_source = geo.homography(np.array([[0, 0], [pw, 0], [pw, ph], [0, ph]], float), q)
-                    arr, boxes, scores, rec = arr2, boxes2, scores2, rec2
-                else:
+                pw, ph = geo.output_size(q)
+                dst = np.array([[0, 0], [pw, 0], [pw, ph], [0, ph]], float)
+                to_flat = geo.homography(q, dst)
+                sl1 = _row_slope_deg(boxes)
+                sl_proj = _row_slope_deg(_project_boxes_homography(boxes, to_flat))
+                if _warp_shears_rows(sl1, sl_proj):
                     scan["used"] = False
-                    scan["reason"] = "the crop does not read better than the whole photo"
+                    scan["reason"] = f"crop shears text rows ({sl_proj:+.1f} deg vs {sl1:+.1f} deg)"
+                else:
+                    flat = geo.warp(img, q)
+                    pw, ph = flat.size
+                    dst = np.array([[0, 0], [pw, 0], [pw, ph], [0, ph]], float)
+                    arr2 = np.asarray(flat)
+                    boxes2, scores2 = self.detect(arr2)
+                    det_calls += 1
+                    sl2 = _row_slope_deg(boxes2)
+                    if len(boxes2) < SCAN_MIN_WORDS_KEPT * len(boxes):
+                        scan["used"] = False
+                        scan["reason"] = "the crop loses detected words"
+                    elif _warp_shears_rows(sl1, sl2):
+                        scan["used"] = False
+                        scan["reason"] = f"crop shears text rows ({sl2:+.1f} deg vs {sl1:+.1f} deg)"
+                    else:
+                        rec2 = self.recognise(arr2, boxes2)
+                        rec_calls += 1
+                        c1, c2 = _mean_conf(rec), _mean_conf(rec2)
+                        scan["read_confidence"] = {"whole_photo": round(c1, 4), "crop": round(c2, 4)}
+                        if c2 >= c1 + SCAN_MIN_CONF_GAIN:
+                            to_source = geo.homography(dst, q)
+                            arr, boxes, scores, rec = arr2, boxes2, scores2, rec2
+                        else:
+                            scan["used"] = False
+                            scan["reason"] = "the crop does not read better than the whole photo"
         elif self.use_scanner:
             scan["reason"] = "scanner model file missing"
+        scan["passes"] = {"detect": det_calls, "recognise": rec_calls, "page_detect": page_det_calls}
         words = []
         for (x0, y0, x1, y1), sc, (text, conf) in zip(boxes, scores, rec):
             quad = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], float)
             if to_source is not None:
                 hq = np.hstack([quad, np.ones((4, 1))]) @ to_source.T
                 quad = hq[:, :2] / hq[:, 2:]
+            sq = (quad / scale_xy).round(1).tolist()
             words.append({"text": text, "confidence": word_confidence(conf), "detection_score": round(float(sc), 4),
                           "box": [round(float(v), 1) for v in (x0, y0, x1, y1)],
-                          "source_quad": (quad / s).round(1).tolist()})
+                          "source_quad": sq, "input_quad": sq})
         lines = []
         for ln in group_lines(boxes):
             for w in ln:
                 words[w]["line"] = len(lines)
+            lbox = [round(v, 1) for v in union(boxes[ln])]
+            lquad = _box_to_quad(lbox)
+            if to_source is not None:
+                hq = np.hstack([lquad, np.ones((4, 1))]) @ to_source.T
+                lquad = hq[:, :2] / hq[:, 2:]
+            lsq = (lquad / scale_xy).round(1).tolist()
             lines.append({"text": " ".join(words[w]["text"] for w in ln), "words": ln,
-                          "box": [round(v, 1) for v in union(boxes[ln])],
+                          "box": lbox, "source_quad": lsq, "input_quad": lsq,
                           "confidence": line_confidence([words[w]["confidence"] for w in ln])})
         extra = {"first_pass_boxes": first_pass, "first_pass_text": first_text} if keep_first_pass else {}
         if keep_page:
@@ -221,5 +409,7 @@ class OcrPipeline:
         return {**extra, "text": "\n".join(ln["text"] for ln in lines), "lines": lines, "words": words,
                 "page": {"width": int(arr.shape[1]), "height": int(arr.shape[0]),
                          "is_scanner_crop": bool(scan["used"])},
-                "source": {"width": W0, "height": H0}, "scanner": scan, "models": self.name,
+                "source": {"width": W0, "height": H0},
+                "input": {"width": W0, "height": H0},
+                "scanner": scan, "models": self.name,
                 "seconds": round(time.perf_counter() - t0, 3)}

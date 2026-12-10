@@ -31,7 +31,7 @@ from ocr_scanner import common
 from ocr_scanner.common import has_misread_number, has_number_or_unit, line_confirm_numbers, number_lost  # noqa: F401
 from ocr_scanner.handwriting import HandwritingReader
 from ocr_scanner.crop import rect_crop
-from ocr_scanner.pipeline import OcrPipeline, line_confidence, to_rgb  # noqa: F401 (line_confidence: benchmarks)
+from ocr_scanner.pipeline import OcrPipeline, apply_input_transform, line_confidence, to_rgb  # noqa: F401 (line_confidence: benchmarks)
 
 LOW_CONFIDENCE = 0.5  # lines below this are flagged
 ORIENT_MIN_CONF = 0.6  # a turn is applied only when the classifier is at least this sure
@@ -79,14 +79,20 @@ class Scanner:
     def run(self, image: Image.Image) -> dict:
         t0 = time.perf_counter()
         img = np.asarray(to_rgb(image))
+        in_h, in_w = img.shape[:2]
+        transform_steps: list[dict] = []
         pre = {"quarter_turns": 0, "orientation_confidence": None, "deskew_degrees": 0.0}
         if self.orient is not None:
             k, conf = O.predict_k(self.orient, img)
             pre["orientation_confidence"] = round(conf, 4)
             if k and conf >= ORIENT_MIN_CONF:
+                transform_steps.append({"op": "upright", "k": k, "w": img.shape[1], "h": img.shape[0]})
                 img, pre["quarter_turns"] = O.upright(img, k), k
         if self.do_deskew:
+            w_pre, h_pre = img.shape[1], img.shape[0]
             img, angle = O.deskew(img)
+            if angle != 0.0:
+                transform_steps.append({"op": "rotate", "angle": float(angle), "w": w_pre, "h": h_pre})
             pre["deskew_degrees"] = round(angle, 2)
         base = self.ocr.run(Image.fromarray(img), keep_page=True)
         page = base.pop("page_image")
@@ -96,9 +102,27 @@ class Scanner:
             margin, n = O.flip_margin(self.ocr.rec, page, boxes)
             pre["flip_check"] = {"margin": round(margin, 4), "crops": n, "flipped": bool(margin < -O.FLIP_MARGIN)}
             if margin < -O.FLIP_MARGIN:  # still upside down: turn it and read again
+                w_pre, h_pre = img.shape[1], img.shape[0]
+                transform_steps.append({"op": "upright", "k": 2, "w": w_pre, "h": h_pre})
                 img = O.upright(img, 2)
                 pre["quarter_turns"] = (pre["quarter_turns"] + 2) % 4
-                base = self.ocr.run(Image.fromarray(img), keep_page=True)
+                scan1 = base.get("scanner") if isinstance(base.get("scanner"), dict) else {}
+                passes1 = dict(scan1.get("passes") or {})
+                if isinstance(self.ocr, OcrPipeline) and scan1.get("page_found") is not None and scan1.get("corners") is not None:
+                    c1 = np.asarray(scan1["corners"], float)
+                    rot_corners = np.stack([w_pre - c1[:, 0], h_pre - c1[:, 1]], 1).tolist()
+                    hint = {"page_found": bool(scan1["page_found"]),
+                            "confidence": float(scan1["confidence"] or 0.0),
+                            "corners_source": rot_corners}
+                    base = self.ocr.run(Image.fromarray(img), keep_page=True, scanner_hint=hint)
+                else:
+                    base = self.ocr.run(Image.fromarray(img), keep_page=True)
+                if isinstance(base.get("scanner"), dict) and passes1:
+                    p2 = dict(base["scanner"].get("passes") or {})
+                    base["scanner"]["passes"] = {
+                        k_p: int(passes1.get(k_p, 0)) + int(p2.get(k_p, 0)) + (2 if k_p == "recognise" and n > 0 else 0)
+                        for k_p in set(passes1) | set(p2)
+                    }
                 page = base.pop("page_image")
                 words = base["words"]
                 boxes = np.array([w["box"] for w in words], float).reshape(-1, 4)
@@ -111,6 +135,8 @@ class Scanner:
             share = route_share(p_hw[ln["words"]])
             entry = {"text": ln["text"], "box": ln["box"], "confidence": ln["confidence"], "script": "printed",
                      "handwritten_share": round(share, 3), "words": ln["words"]}
+            if "source_quad" in ln:
+                entry["source_quad"] = ln["source_quad"]
             if self.hw is not None and is_routed(share):
                 b = boxes[ln["words"]]
                 quads = np.stack([b[:, [0, 1]], b[:, [2, 1]], b[:, [2, 3]], b[:, [0, 3]]], 1)  # (n, 4, 2)
@@ -135,11 +161,12 @@ class Scanner:
             ln["confirm_numbers"] = confirm_numbers(ln, script_known=routed, flag_misread_digits=misread)
             ln["has_numbers"] = has_number_or_unit(ln["text"])
         lines = drop_empty_lines(lines, words)
-        return {"text": "\n".join(ln["text"] for ln in lines), "confidences": [ln["confidence"] for ln in lines],
-                "lines": lines, "words": words, "preprocessing": pre, "page": base["page"], "source": base["source"],
-                "scanner": base["scanner"], "models": {**(base["models"] if isinstance(base["models"], dict) else {}),
-                                                       "handwriting": getattr(self.hw, "name", None)},
-                "seconds": round(time.perf_counter() - t0, 3)}
+        out = {"text": "\n".join(ln["text"] for ln in lines), "confidences": [ln["confidence"] for ln in lines],
+               "lines": lines, "words": words, "preprocessing": pre, "page": base["page"], "source": base["source"],
+               "scanner": base["scanner"], "models": {**(base["models"] if isinstance(base["models"], dict) else {}),
+                                                      "handwriting": getattr(self.hw, "name", None)},
+               "seconds": round(time.perf_counter() - t0, 3)}
+        return apply_input_transform(out, input_width=in_w, input_height=in_h, steps=transform_steps)
 
 
 def drop_empty_lines(lines: list[dict], words: list[dict]) -> list[dict]:
