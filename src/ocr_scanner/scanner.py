@@ -115,6 +115,8 @@ class Scanner:
                 if needs_verify and hasattr(self.ocr, "detect") and hasattr(self.ocr, "recognise"):
                     accept, details = O.verify_turn(self.ocr, img, k)
                     pre["turn_check"] = details
+                    if accept and details.get("chosen_k"):
+                        k = int(details["chosen_k"])
                 if accept:
                     transform_steps.append({"op": "upright", "k": k, "w": w_in, "h": h_in})
                     img, pre["quarter_turns"] = O.upright(img, k), k

@@ -148,3 +148,37 @@ def test_split_merged_boxes_splits_wide_whitespace_gap_and_preserves_decimals_an
     assert len(out_b) == 4  # "PARACETAMOL  500" split into 2; "12.50" and "2026-04-10" untouched
     assert np.allclose(out_b[-2], b_dec)
     assert np.allclose(out_b[-1], b_date)
+
+
+def test_verify_turn_disables_vertical_rescue_and_checks_opposite_odd_axis():
+    """verify_turn must disable vertical-box rescue on k=0 and check (k+2)%4 when an odd turn is upside down."""
+    flags_seen = []
+
+    class _StubPipe:
+        def detect(self, img):
+            return np.array([[10.0, 10.0, 40.0, 90.0]]), np.array([0.9])
+
+        def recognise(self, img, boxes, *, read_vertical=True):
+            flags_seen.append(read_vertical)
+            # Mark orientation via top-left pixel value: 0 = original, 3 = upside down, 1 = upright
+            tag = int(img[0, 0, 0])
+            if tag == 10:  # original (k=0)
+                return [("X", 0.55)]
+            if tag == 20:  # k=3 (upside down)
+                return [("X", 0.50)]
+            return [("OK", 0.92)]  # k=1 (upright)
+
+    # Encode orientation tag in corners so rot90 places distinct values at (0, 0):
+    # original (0,0)=10; upright(img, 3)=rot90(img,-3)=rot90(img,1) puts (0,-1) at (0,0) -> 20;
+    # upright(img, 1)=rot90(img,-1) puts (-1,0) at (0,0) -> 30.
+    img = np.zeros((100, 60, 3), dtype=np.uint8)
+    img[0, 0, :] = 10
+    img[0, -1, :] = 20
+    img[-1, 0, :] = 30
+
+    accept, info = O.verify_turn(_StubPipe(), img, k=3)
+    assert accept is True
+    assert info["candidate_k"] == 3
+    assert info["chosen_k"] == 1
+    assert flags_seen and all(f is False for f in flags_seen)
+

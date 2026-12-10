@@ -106,7 +106,10 @@ def _sample_read_score(ocr_pipe, img: np.ndarray) -> tuple[float, int]:
         return 0.0, 0
     area = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
     sel = boxes[np.argsort(-area)[:FLIP_WORDS]]
-    rec = ocr_pipe.recognise(img, sel)
+    try:
+        rec = ocr_pipe.recognise(img, sel, read_vertical=False)
+    except TypeError:
+        rec = ocr_pipe.recognise(img, sel)
     if not rec:
         return 0.0, 0
     return float(np.mean([c for _, c in rec])), len(rec)
@@ -114,18 +117,31 @@ def _sample_read_score(ocr_pipe, img: np.ndarray) -> tuple[float, int]:
 
 def verify_turn(ocr_pipe, img: np.ndarray, k: int, margin: float = 0.02) -> tuple[bool, dict]:
     """Verify a proposed nonzero quarter-turn k on uncertain/sparse inputs by comparing bounded OCR
-    recognition confidence on original (k=0) vs candidate upright(img, k)."""
+    recognition confidence on original (k=0) vs candidate upright(img, k).
+
+    When k proposes an axis change (k in (1, 3)) and k alone does not beat k=0 (for example when the
+    classifier identified the rotated axis but picked the 180-degree opposite direction), also check
+    (k + 2) % 4 so a 180-degree ambiguity does not veto a genuine 90-degree rotation."""
     if not (k % 4):
-        return False, {"candidate_k": 0, "accepted": False}
+        return False, {"candidate_k": 0, "chosen_k": 0, "accepted": False}
     s0, n0 = _sample_read_score(ocr_pipe, img)
     sk, nk = _sample_read_score(ocr_pipe, upright(img, k))
+    chosen_k = int(k)
+    best_s, best_n = sk, nk
     accept = bool(nk > 0 and (n0 == 0 or sk > s0 + margin))
+    if not accept and (k % 2 == 1):
+        k_opp = (k + 2) % 4
+        so, no = _sample_read_score(ocr_pipe, upright(img, k_opp))
+        if no > 0 and (n0 == 0 or so > s0 + margin) and so > best_s:
+            chosen_k, best_s, best_n = int(k_opp), so, no
+            accept = True
     return accept, {
         "candidate_k": int(k),
+        "chosen_k": chosen_k if accept else 0,
         "score_0": round(s0, 4),
         "crops_0": int(n0),
-        "score_k": round(sk, 4),
-        "crops_k": int(nk),
+        "score_k": round(best_s, 4),
+        "crops_k": int(best_n),
         "accepted": accept,
     }
 
