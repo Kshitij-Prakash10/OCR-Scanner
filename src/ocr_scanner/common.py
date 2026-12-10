@@ -307,6 +307,17 @@ def page_text(texts: list[str], boxes: np.ndarray, *, columns: bool = False) -> 
 
 
 
+def drop_empty_lines(lines: list[dict], words: list[dict]) -> list[dict]:
+    """The lines whose text is not empty. Each word's "line" is renumbered to the line's new place, and set
+    to None for a word of a dropped line (its box stays in `words`, so the lines' word indices stay valid)."""
+    kept = [i for i, ln in enumerate(lines) if (ln.get("text") or "").strip()]
+    new_place = {old: new for new, old in enumerate(kept)}
+    for w in words:
+        if w.get("line") is not None:
+            w["line"] = new_place.get(w["line"])
+    return [lines[i] for i in kept]
+
+
 # ---------------------------------------------------------------- numbers and units
 
 # Dose and measurement units, lower case. Many of them are also words, initials or abbreviations

@@ -28,7 +28,7 @@ from PIL import Image, ImageOps
 from ocr_scanner import orientation as O
 from ocr_scanner import scriptclf
 from ocr_scanner import common
-from ocr_scanner.common import has_misread_number, has_number_or_unit, line_confirm_numbers, number_lost  # noqa: F401
+from ocr_scanner.common import drop_empty_lines, has_misread_number, has_number_or_unit, line_confirm_numbers, number_lost  # noqa: F401
 from ocr_scanner.handwriting import HandwritingReader
 from ocr_scanner.crop import rect_crop
 from ocr_scanner.pipeline import OcrPipeline, apply_input_transform, line_confidence, to_rgb  # noqa: F401 (line_confidence: benchmarks)
@@ -43,6 +43,17 @@ _LETTER = re.compile(r"[^\W\d_]")
 _ALNUM = re.compile(r"[^\W_]")
 _DEFAULT: "Scanner | None" = None
 _DEFAULT_LOCK = threading.Lock()  # scan() builds _DEFAULT once, even when called from several threads at once
+
+
+def _public_hw_model_id(name: str | None) -> str | None:
+    """Stable public identifier for the handwriting model without leaking local absolute filesystem paths."""
+    if not name:
+        return None
+    import os
+    if os.path.isabs(name):
+        base = os.path.basename(os.path.normpath(name))
+        return f"local:{base}" if base else "local"
+    return name
 
 
 class Scanner:
@@ -78,6 +89,12 @@ class Scanner:
         # only on invented lines, not on real pages (original project README, "Measured on synthetic data only").
         self.flag_misread_digits = common.FLAG_MISREAD_DIGITS if flag_misread_digits is None else bool(flag_misread_digits)
 
+    def _run_printed(self, pil_img: Image.Image) -> dict:
+        try:
+            return self.ocr.run(pil_img, keep_page=True, retain_empty_lines=True)
+        except TypeError:
+            return self.ocr.run(pil_img, keep_page=True)
+
     def run(self, image: Image.Image) -> dict:
         t0 = time.perf_counter()
         w0, h0 = image.size
@@ -86,7 +103,7 @@ class Scanner:
         img = np.asarray(to_rgb(image))
         in_h, in_w = img.shape[:2]
         transform_steps: list[dict] = []
-        pre = {"quarter_turns": 0, "orientation_confidence": None, "deskew_degrees": 0.0}
+        pre = {"quarter_turns": 0, "orientation_confidence": None, "deskew_degrees": 0.0, "flip_check": None}
         if self.orient is not None:
             k, conf = O.predict_k(self.orient, img)
             pre["orientation_confidence"] = round(conf, 4)
@@ -107,7 +124,7 @@ class Scanner:
             if angle != 0.0:
                 transform_steps.append({"op": "rotate", "angle": float(angle), "w": w_pre, "h": h_pre})
             pre["deskew_degrees"] = round(angle, 2)
-        base = self.ocr.run(Image.fromarray(img), keep_page=True)
+        base = self._run_printed(Image.fromarray(img))
         page = base.pop("page_image")
         words = base["words"]
         boxes = np.array([w["box"] for w in words], float).reshape(-1, 4)
@@ -127,9 +144,9 @@ class Scanner:
                     hint = {"page_found": bool(scan1["page_found"]),
                             "confidence": float(scan1["confidence"] or 0.0),
                             "corners_source": rot_corners}
-                    base = self.ocr.run(Image.fromarray(img), keep_page=True, scanner_hint=hint)
+                    base = self.ocr.run(Image.fromarray(img), keep_page=True, scanner_hint=hint, retain_empty_lines=True)
                 else:
-                    base = self.ocr.run(Image.fromarray(img), keep_page=True)
+                    base = self._run_printed(Image.fromarray(img))
                 if isinstance(base.get("scanner"), dict) and passes1:
                     p2 = dict(base["scanner"].get("passes") or {})
                     base["scanner"]["passes"] = {
@@ -172,6 +189,7 @@ class Scanner:
         misread = getattr(self, "flag_misread_digits", None)
         misread = common.FLAG_MISREAD_DIGITS if misread is None else misread
         for ln in lines:
+            ln["script_known"] = bool(routed)
             ln.setdefault("numbers_disagree", False)
             min_nc = common.printed_min_number_confidence(ln, words=words)
             ln["min_number_confidence"] = round(min_nc, 4) if min_nc is not None else None
@@ -184,20 +202,9 @@ class Scanner:
         out = {"text": "\n".join(ln["text"] for ln in lines), "confidences": [ln["confidence"] for ln in lines],
                "lines": lines, "words": words, "preprocessing": pre, "page": base["page"], "source": base["source"],
                "scanner": base["scanner"], "models": {**(base["models"] if isinstance(base["models"], dict) else {}),
-                                                      "handwriting": getattr(self.hw, "name", None)},
+                                                      "handwriting": _public_hw_model_id(getattr(self.hw, "name", None))},
                "seconds": round(time.perf_counter() - t0, 3)}
         return apply_input_transform(out, input_width=in_w, input_height=in_h, steps=transform_steps)
-
-
-def drop_empty_lines(lines: list[dict], words: list[dict]) -> list[dict]:
-    """The lines whose text is not empty. Each word's "line" is renumbered to the line's new place, and set
-    to None for a word of a dropped line (its box stays in `words`, so the lines' word indices stay valid)."""
-    kept = [i for i, ln in enumerate(lines) if ln["text"].strip()]
-    new_place = {old: new for new, old in enumerate(kept)}
-    for w in words:
-        if w.get("line") is not None:
-            w["line"] = new_place.get(w["line"])
-    return [lines[i] for i in kept]
 
 
 def route_share(word_handwritten_probs) -> float:

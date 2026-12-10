@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image
 
 from ocr_scanner import models
-from ocr_scanner.common import group_lines, model_files, union
+from ocr_scanner.common import drop_empty_lines, group_lines, model_files, union
 
 MAX_SIDE = 2400  # px; larger photos are reduced first (the scanner's own working size)
 # scanner confidence needed to use its crop: the scanner's own threshold, ocr_scanner.page.infer.MIN_CONFIDENCE
@@ -403,7 +403,7 @@ class OcrPipeline:
         return recs
 
     def run(self, image: Image.Image, keep_first_pass: bool = False, keep_page: bool = False, *,
-            scanner_hint: dict | None = None) -> dict:
+            scanner_hint: dict | None = None, retain_empty_lines: bool = False) -> dict:
         """Full pipeline on one photo or scan. Returns the result dict described in README.md.
 
         Coordinate frames:
@@ -413,7 +413,9 @@ class OcrPipeline:
             words[].source_quad and scanner.corners live in this frame.
           - "input": EXIF-transposed upload entering the pipeline (identical to source in v1; inverted across
             deskew and quarter-turns in v2); words[].input_quad, lines[].input_quad and scanner.input_corners
-            live in this frame."""
+            live in this frame.
+        retain_empty_lines keeps empty printed line candidates for internal callers (such as Scanner.run)
+        so handwriting routing can recover text from crops where printed OCR returned empty."""
         t0 = time.perf_counter()
         w0, h0 = image.size
         if w0 <= 0 or h0 <= 0:
@@ -434,7 +436,10 @@ class OcrPipeline:
         rec = self.recognise(arr, boxes)
         rec_calls += 1
         first_pass = (boxes / scale_box).round(1).tolist()
-        first_text = "\n".join(" ".join(rec[w][0] for w in ln) for ln in group_lines(boxes))
+        first_text = "\n".join(
+            t for t in (" ".join(tok for tok in (rec[w][0].strip() for w in ln) if tok) for ln in group_lines(boxes))
+            if t
+        )
         scan = {"used": False, "reason": "scanner stage disabled", "page_found": None, "confidence": None,
                 "corners": None, "input_corners": None}
         to_source = None  # maps page pixels back to the pixels of the working photo
@@ -513,13 +518,18 @@ class OcrPipeline:
                 hq = np.hstack([lquad, np.ones((4, 1))]) @ to_source.T
                 lquad = hq[:, :2] / hq[:, 2:]
             lsq = (lquad / scale_xy).round(1).tolist()
-            lines.append({"text": " ".join(words[w]["text"] for w in ln), "words": ln,
+            nonempty_w = [w for w in ln if (words[w]["text"] or "").strip()]
+            conf_src = nonempty_w if nonempty_w else ln
+            lines.append({"text": " ".join(words[w]["text"].strip() for w in nonempty_w), "words": ln,
                           "box": lbox, "source_quad": lsq, "input_quad": lsq,
-                          "confidence": line_confidence([words[w]["confidence"] for w in ln])})
+                          "confidence": line_confidence([words[w]["confidence"] for w in conf_src])})
+        if not retain_empty_lines:
+            lines = drop_empty_lines(lines, words)
+        text = "\n".join(line["text"] for line in lines)
         extra = {"first_pass_boxes": first_pass, "first_pass_text": first_text} if keep_first_pass else {}
         if keep_page:
             extra["page_image"] = arr
-        return {**extra, "text": "\n".join(ln["text"] for ln in lines), "lines": lines, "words": words,
+        return {**extra, "text": text, "lines": lines, "words": words,
                 "page": {"width": int(arr.shape[1]), "height": int(arr.shape[0]),
                          "is_scanner_crop": bool(scan["used"])},
                 "source": {"width": W0, "height": H0},

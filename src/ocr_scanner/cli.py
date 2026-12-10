@@ -61,10 +61,35 @@ def v1_line_flags(ln: dict) -> dict:
     nobody checked the script, so any number or unit asks for confirmation."""
     from ocr_scanner import common
     from ocr_scanner.scanner import LOW_CONFIDENCE
-    return {**ln, "script": "printed", "low_confidence": bool(ln["confidence"] < LOW_CONFIDENCE),
+    return {**ln, "script": "printed", "script_known": False,
+            "low_confidence": bool(ln["confidence"] < LOW_CONFIDENCE),
             "confirm_numbers": common.line_confirm_numbers(ln, script_known=False,
                                                            flag_misread_digits=common.FLAG_MISREAD_DIGITS),
             "has_numbers": common.has_number_or_unit(ln["text"])}
+
+
+def _check_output_path(path: str, flag_name: str) -> str | None:
+    """Validate an output file path during preflight without creating or truncating existing files."""
+    if os.path.isdir(path):
+        return f"{flag_name} output path is a directory: {path}"
+    parent = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(parent):
+        return f"{flag_name} parent directory does not exist: {parent}"
+    if os.path.exists(path):
+        if not os.access(path, os.W_OK):
+            return f"{flag_name} output path is not writable: {path}"
+    elif not os.access(parent, os.W_OK):
+        return f"{flag_name} output directory is not writable: {parent}"
+    return None
+
+
+def _silence_progress_bars() -> None:
+    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    try:
+        from transformers.utils import logging as hf_logging
+        hf_logging.disable_progress_bar()
+    except Exception:
+        pass
 
 
 def read_main(argv: list[str]) -> int:
@@ -82,17 +107,39 @@ def read_main(argv: list[str]) -> int:
     ap.add_argument("--model-root", help="folder with the model files (default: the bundled ones, or $OCR_MODEL_ROOT)")
     ap.add_argument("--quiet", action="store_true", help="no notes on stderr")
     a = ap.parse_args(argv)
+    if os.path.isdir(a.image):
+        print(f"ocr-scanner: error: path is a directory, not an image file: {a.image}", file=sys.stderr)
+        return 2
     if not os.path.isfile(a.image):
         print(f"ocr-scanner: error: no such file: {a.image}", file=sys.stderr)
         return 2
+    if a.model_root is not None and not os.path.isdir(a.model_root):
+        print(f"ocr-scanner: error: --model-root directory does not exist: {a.model_root}", file=sys.stderr)
+        return 2
+    if a.json and a.json != "-":
+        err = _check_output_path(a.json, "--json")
+        if err:
+            print(f"ocr-scanner: error: {err}", file=sys.stderr)
+            return 2
+    if a.text:
+        err = _check_output_path(a.text, "--text")
+        if err:
+            print(f"ocr-scanner: error: {err}", file=sys.stderr)
+            return 2
     try:
         image = read_image(a.image)
     except Exception as e:  # unreadable, truncated, not an image
         print(f"ocr-scanner: error: cannot read {a.image} as an image: {e}", file=sys.stderr)
         return 2
-    reader, pipeline, note = build_reader(handwriting=not a.no_handwriting, page_scanner=not a.no_scanner,
-                                          deskew=a.deskew, weights=a.weights, force_v1=a.v1,
-                                          model_root=a.model_root)
+    if a.quiet:
+        _silence_progress_bars()
+    try:
+        reader, pipeline, note = build_reader(handwriting=not a.no_handwriting, page_scanner=not a.no_scanner,
+                                              deskew=a.deskew, weights=a.weights, force_v1=a.v1,
+                                              model_root=a.model_root)
+    except Exception as e:
+        print(f"ocr-scanner: error: cannot load models: {e}", file=sys.stderr)
+        return 2
     if note and not a.quiet:
         print(f"ocr-scanner: note: {note}", file=sys.stderr)
     result = dict(reader.run(image))
@@ -101,17 +148,28 @@ def read_main(argv: list[str]) -> int:
     result["image"] = os.path.abspath(a.image)
     if pipeline == "v1":
         result["lines"] = [v1_line_flags(ln) for ln in result["lines"]]
+        result["confidences"] = [ln["confidence"] for ln in result["lines"]]
+        result.setdefault("preprocessing", {"quarter_turns": 0, "orientation_confidence": None,
+                                            "deskew_degrees": 0.0, "flip_check": None})
     if a.json:
         if a.json == "-":
             json.dump(result, sys.stdout, indent=1, ensure_ascii=False, default=_jsonable)
             sys.stdout.write("\n")
         else:
-            with open(a.json, "w", encoding="utf-8") as f:
-                json.dump(result, f, indent=1, ensure_ascii=False, default=_jsonable)
+            try:
+                with open(a.json, "w", encoding="utf-8") as f:
+                    json.dump(result, f, indent=1, ensure_ascii=False, default=_jsonable)
+            except OSError as e:
+                print(f"ocr-scanner: error: cannot write --json output {a.json}: {e}", file=sys.stderr)
+                return 2
     text = result["text"]
     if a.text:
-        with open(a.text, "w", encoding="utf-8") as f:
-            f.write(text + "\n")
+        try:
+            with open(a.text, "w", encoding="utf-8") as f:
+                f.write(text + "\n")
+        except OSError as e:
+            print(f"ocr-scanner: error: cannot write --text output {a.text}: {e}", file=sys.stderr)
+            return 2
     elif a.json != "-":
         print(text)
     if not a.quiet:
