@@ -561,7 +561,10 @@ def test_load_scanner_model_falls_back_from_unreadable_real_to_synthetic_in_cust
 # ---------------------------------------------------------------- Section 4: packaging, manifest & editable check
 
 def test_pyproject_requires_python_matches_installed_dependency_floor():
-    with open(os.path.join(REPO, "pyproject.toml"), "rb") as f:
+    path = os.path.join(REPO, "pyproject.toml")
+    if not os.path.isfile(path):
+        pytest.skip("source-tree pyproject.toml not present in copied wheel test directory")
+    with open(path, "rb") as f:
         data = tomllib.load(f)
     proj = data["project"]
     assert proj["requires-python"] == ">=3.12"
@@ -570,7 +573,10 @@ def test_pyproject_requires_python_matches_installed_dependency_floor():
 
 
 def test_manifest_in_includes_test_data_and_make_manifest_tool():
-    with open(os.path.join(REPO, "MANIFEST.in"), "r", encoding="utf-8") as f:
+    path = os.path.join(REPO, "MANIFEST.in")
+    if not os.path.isfile(path):
+        pytest.skip("source-tree MANIFEST.in not present in copied wheel test directory")
+    with open(path, "r", encoding="utf-8") as f:
         text = f.read()
     assert "recursive-include tests/data *.png *.json" in text
     assert "include tools/make_manifest.py" in text
@@ -580,6 +586,8 @@ def test_manifest_in_includes_test_data_and_make_manifest_tool():
 
 
 def test_make_manifest_check_mode_skip_rules_and_metrics_label(tmp_path):
+    if not os.path.isfile(os.path.join(REPO, "tools", "make_manifest.py")):
+        pytest.skip("source-tree tools/make_manifest.py not present in copied wheel test directory")
     mm = _load_make_manifest()
 
     # 1. Bundled weights pass --check and classify scanner_real_metrics.json separately from scanner_real.joblib.
