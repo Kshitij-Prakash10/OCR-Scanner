@@ -338,8 +338,25 @@ def corner_error(pred: np.ndarray, true: np.ndarray) -> float:
     return 100.0 * best / diag
 
 
-def poly_mask(q: np.ndarray, W: int, H: int, ss: int = 1) -> np.ndarray:
-    """(H, W) float coverage 0..1 of polygon q (photo px); ss is supersampling for antialiasing."""
+def poly_mask(q: np.ndarray, W: int, H: int, ss: int = 1, *, pixel_centers: bool = False) -> np.ndarray:
+    """(H, W) float coverage 0..1 of polygon q (photo px); ss is supersampling for antialiasing.
+
+    The default PIL rasteriser preserves the calibrated feature mask on which scanner_real.joblib and
+    MIN_CONFIDENCE=0.60 were selected. Pass pixel_centers=True for exact half-open [i, i + 1) subpixel-centre
+    coverage matching _raster's continuous pixel convention."""
+    ss = max(1, int(ss))
+    if pixel_centers:
+        pts_q = np.asarray(q, float)
+        if W <= 0 or H <= 0 or len(pts_q) < 3:
+            return np.zeros((max(0, H), max(0, W)), dtype=np.float32)
+        us = (np.arange(W * ss, dtype=np.float64) + 0.5) / ss
+        vs = (np.arange(H * ss, dtype=np.float64) + 0.5) / ss
+        xx, yy = np.meshgrid(us, vs)
+        pts = np.stack([xx.ravel(), yy.ravel()], 1)
+        cross = np.stack([(b[0] - a[0]) * (pts[:, 1] - a[1]) - (b[1] - a[1]) * (pts[:, 0] - a[0])
+                          for a, b in zip(pts_q, np.roll(pts_q, -1, 0))], 1)
+        inside = ((cross >= -1e-9).all(1) | (cross <= 1e-9).all(1)).reshape(H, ss, W, ss)
+        return inside.mean(axis=(1, 3)).astype(np.float32)
     im = Image.new("L", (W * ss, H * ss), 0)
     ImageDraw.Draw(im).polygon([(float(x) * ss, float(y) * ss) for x, y in q], fill=255)
     if ss > 1:

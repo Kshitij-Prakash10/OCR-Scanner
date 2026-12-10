@@ -106,12 +106,13 @@ def otsu_prob(img: Image.Image, grid: int = feats.GRID) -> np.ndarray:
     return (lum > t).astype(np.float64)
 
 
-def _refine_image(img: Image.Image) -> tuple[np.ndarray, float]:
+def _refine_image(img: Image.Image) -> tuple[np.ndarray, np.ndarray]:
     s = min(1.0, REFINE_SIDE / max(img.size))
     small = img.resize((max(8, int(round(img.size[0] * s))), max(8, int(round(img.size[1] * s)))), Image.BOX,
                        reducing_gap=3.0) if s < 1 else img
     a = np.asarray(small.filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255.0
-    return a, small.size[0] / img.size[0]
+    s_xy = np.array([small.size[0] / img.size[0], small.size[1] / img.size[1]], float)
+    return a, s_xy
 
 
 def coherence(img: Image.Image, q: np.ndarray) -> dict:
@@ -198,9 +199,9 @@ def detect_from_prob(img: Image.Image, prob: np.ndarray, refine: bool = True) ->
         return out
     q = qg * np.array([W / gw, H / gh])
     if refine:
-        a, s = _refine_image(img)
+        a, s_xy = _refine_image(img)
         search = 1.5 * max(a.shape[:2]) / max(gw, gh)
-        q = geo.refine_edges(q * s, a, search) / s
+        q = geo.refine_edges(q * s_xy, a, search) / s_xy
     # confidence: classifier agreement with the quad, times shape plausibility
     inside = feats_poly(q * np.array([gw / W, gh / H]), gw, gh)
     pin = float(prob[inside].mean()) if inside.any() else 0.0
@@ -236,12 +237,13 @@ def detect(img: Image.Image, model: dict | None = None) -> dict:
     return res
 
 
-def _fallback(img: Image.Image, mode: str, version: str, conf: float = 0.0) -> dict:
-    W, H = img.size
+def _fallback(work_img: Image.Image, mode: str, version: str, conf: float = 0.0,
+              source_size: tuple[int, int] | None = None) -> dict:
+    W, H = source_size if source_size is not None else work_img.size
     try:
-        page = enh.enhance(img, mode)
+        page = enh.enhance(work_img, mode)
     except Exception:
-        page = img
+        page = work_img
     return {"page_found": False, "corners": [[0.0, 0.0], [float(W), 0.0], [float(W), float(H)], [0.0, float(H)]],
             "confidence": float(conf), "image": page, "model_version": version, "method": "fallback"}
 
@@ -250,7 +252,9 @@ def scan(image: Image.Image, mode: str = "gray") -> dict:
     """Find the page, correct perspective, enhance. mode: "color" | "gray" | "bw".
 
     Returns {"page_found", "corners" (TL TR BR BL, source px), "confidence" 0..1, "image" (PIL),
-    "model_version", "method" ("ml" | "fallback")}.
+    "model_version", "method" ("ml" | "fallback")}. On fallback (no page found, model unavailable, or
+    detection error), "corners" always span the full input (W, H) while "image" is enhanced at up to
+    WORK_SIDE (2400 px) long side so memory use stays bounded on high-megapixel photos.
     """
     if mode not in enh.MODES:
         raise ValueError(f"mode must be one of {enh.MODES}")
@@ -259,25 +263,25 @@ def scan(image: Image.Image, mode: str = "gray") -> dict:
         raise ValueError("image width and height must be positive")
     img = to_rgb(image)  # alpha on white, 16-bit and float grey scaled (a plain convert loses them)
     W, H = img.size
+    s = min(1.0, WORK_SIDE / max(W, H))
+    work = img.resize((max(1, round(W * s)), max(1, round(H * s))), Image.BOX, reducing_gap=3.0) if s < 1 else img
+    s_xy = np.array([work.size[0] / W, work.size[1] / H], float)
     model = load_model()
     version = model.get("model_version", "unknown") if model else "none"
     if model is None:
-        return _fallback(img, mode, version)
+        return _fallback(work, mode, version, source_size=(W, H))
     try:
-        s = min(1.0, WORK_SIDE / max(W, H))
-        work = img.resize((max(1, int(W * s)), max(1, int(H * s))), Image.BOX, reducing_gap=3.0) if s < 1 else img
         res = detect(work, model)
         if not res["page_found"]:
-            return _fallback(work if s < 1 else img, mode, version, res["confidence"]) | {
-                "corners": [[0.0, 0.0], [float(W), 0.0], [float(W), float(H)], [0.0, float(H)]]}
+            return _fallback(work, mode, version, res["confidence"], source_size=(W, H))
         q = res["corners"]
         page = enh.enhance(geo.warp(work, q), mode)
-        return {"page_found": True, "corners": (q / s).round(1).tolist(), "confidence": round(res["confidence"], 3),
+        return {"page_found": True, "corners": (q / s_xy).round(1).tolist(), "confidence": round(res["confidence"], 3),
                 "image": page, "model_version": version, "method": "ml"}
     except Exception as err:  # never raise on a valid image (module docstring), but say what went wrong
         log.warning("Page detection failed (%s: %s); returning the whole image.", type(err).__name__, err,
                     exc_info=True)
-        return _fallback(img, mode, version)
+        return _fallback(work, mode, version, source_size=(W, H))
 
 
 __all__ = ["scan", "detect", "detect_from_prob", "load_model", "otsu_prob", "predict_prob", "coherence",
