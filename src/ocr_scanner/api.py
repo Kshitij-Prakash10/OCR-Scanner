@@ -363,8 +363,8 @@ def _read_page_locked(image: Image.Image, use_scanner: bool, deskew: bool) -> di
     pipe = get_pipeline()
     v2 = is_v2(pipe)
     printed = pipe.ocr if v2 else pipe  # the object that holds use_scanner
-    old_scanner = printed.use_scanner
-    old_deskew = pipe.do_deskew if v2 else None
+    old_scanner = getattr(printed, "use_scanner", False)
+    old_deskew = getattr(pipe, "do_deskew", False) if v2 else None
     try:
         printed.use_scanner = bool(use_scanner)
         if v2:

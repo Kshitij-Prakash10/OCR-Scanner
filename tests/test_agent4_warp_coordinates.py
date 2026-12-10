@@ -237,18 +237,18 @@ def test_scanner_180_flip_reuses_page_scanner_detection_and_maps_input_quad(monk
     sc.mask_neighbours = False
     sc.flag_misread_digits = True
 
-    monkeypatch.setattr(O, "predict_k", lambda m, img: (1, 0.95))
+    monkeypatch.setattr(O, "predict_k", lambda m, img: (1, 0.99))
     monkeypatch.setattr(O, "flip_margin", lambda rec, page, boxes: (-0.5, 1))
 
-    # Input 200 x 300; after k=1 -> 300 x 200; after 180 flip -> 300 x 200 (net k=3)
-    res = sc.run(Image.new("RGB", (200, 300), "white"))
+    # Input 320 x 480; after k=1 -> 480 x 320; after 180 flip -> 480 x 320 (net k=3)
+    res = sc.run(Image.new("RGB", (320, 480), "white"))
     assert res["preprocessing"]["quarter_turns"] == 3
     assert page_det_calls[0] == 1  # flip reused scanner_hint without re-running page detector!
-    assert res["input"] == {"width": 200, "height": 300}
-    assert res["source"] == {"width": 300, "height": 200}
+    assert res["input"] == {"width": 320, "height": 480}
+    assert res["source"] == {"width": 480, "height": 320}
     iq = np.asarray(res["words"][0]["input_quad"], float)
-    assert iq[:, 0].min() >= 0 and iq[:, 0].max() <= 200
-    assert iq[:, 1].min() >= 0 and iq[:, 1].max() <= 300
+    assert iq[:, 0].min() >= 0 and iq[:, 0].max() <= 320
+    assert iq[:, 1].min() >= 0 and iq[:, 1].max() <= 480
 
 
 def test_exif_mirrored_input_transpose_matches_input_frame():
