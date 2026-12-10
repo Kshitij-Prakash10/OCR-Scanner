@@ -55,47 +55,233 @@ def model_files(model_root: str | None = None) -> dict[str, str]:
 
 # ---------------------------------------------------------------- reading order
 
-def group_lines(boxes: np.ndarray, split_gap: float | None = None) -> list[list[int]]:
-    """Group boxes into text lines, top to bottom, each line left to right. Returns lists of indices.
+def estimate_line_slope(boxes: np.ndarray) -> float:
+    """Dominant baseline slope dy/dx from nearby horizontally adjacent word pairs, or 0.0 when weak.
 
-    A box joins a line when its vertical centre lies inside the line's current vertical extent
-    (the median top and bottom of the boxes already in the line) and it overlaps that extent by at
-    least 0.4 of its own height; otherwise it starts a new line. Every earlier line is a candidate
-    (the most recent match wins); lines whose bottom lies above the box's top cannot match.
-
-    split_gap (off by default): also split each line where the horizontal gap between neighbouring
-    boxes exceeds split_gap x the line height (see split_segments), so side-by-side columns become
-    separate lines. The segments of one line stay next to each other, left to right. It changes the
-    reading order of forms and receipts and has not been validated on FUNSD / SROIE / CORD, so the
-    pipeline does not use it."""
+    Requires at least 3 consistent word pairs whose horizontal gap is within 6 line heights, vertical
+    overlap is at least 0.25 of the shorter box, and slopes agree tightly around a non-trivial tilt.
+    Ambiguous 4-box layouts or random scatter without consistent text-height support fall back to 0.0."""
     boxes = np.asarray(boxes, float).reshape(-1, 4)
+    n = len(boxes)
+    if n < 4:
+        return 0.0
+    cx = (boxes[:, 0] + boxes[:, 2]) / 2.0
+    cy = (boxes[:, 1] + boxes[:, 3]) / 2.0
+    w = boxes[:, 2] - boxes[:, 0]
+    h = np.maximum(boxes[:, 3] - boxes[:, 1], 1e-6)
+    if float(np.percentile(h, 90)) > 6.0 * max(float(np.percentile(h, 10)), 1e-6):
+        return 0.0
+    med_h = float(np.median(h))
+    order = np.argsort(cx, kind="stable")
+    slopes: list[float] = []
+    pair_wh: list[float] = []
+    for pos_i in range(n):
+        i = int(order[pos_i])
+        if w[i] < 0.35 * h[i]:
+            continue
+        best_j = -1
+        best_gap = np.inf
+        for pos_j in range(pos_i + 1, n):
+            j = int(order[pos_j])
+            if w[j] < 0.35 * h[j]:
+                continue
+            gap = boxes[j, 0] - boxes[i, 2]
+            if gap < -0.25 * min(h[i], h[j]):
+                continue
+            if gap > 6.0 * max(h[i], h[j]):
+                if gap > 6.0 * max(h[i], med_h):
+                    break
+                continue
+            if min(h[i], h[j]) < 0.50 * max(h[i], h[j]):
+                continue
+            ov = min(boxes[i, 3], boxes[j, 3]) - max(boxes[i, 1], boxes[j, 1])
+            if ov < 0.12 * min(h[i], h[j]):
+                continue
+            dx = cx[j] - cx[i]
+            if dx <= 0.40 * min(h[i], h[j]):
+                continue
+            s_ij = (cy[j] - cy[i]) / dx
+            if abs(s_ij) > 0.30:  # ~16.7 deg cap for residual row tilt
+                continue
+            if gap < best_gap:
+                best_gap = gap
+                best_j = j
+        if best_j >= 0:
+            slopes.append(float((cy[best_j] - cy[i]) / (cx[best_j] - cx[i])))
+            pair_wh.append(float(max(w[i] / h[i], w[best_j] / h[best_j])))
+    if len(slopes) < 3 or float(np.median(pair_wh)) < 1.15:
+        return 0.0
+    arr = np.asarray(slopes, float)
+    med = float(np.median(arr))
+    if abs(med) < 0.008:  # < ~0.46 deg: flat enough for standard horizontal bands
+        return 0.0
+    mad = float(np.median(np.abs(arr - med)))
+    tol = max(0.042, 0.45 * abs(med))
+    inliers = np.abs(arr - med) <= tol
+    same_sign = (arr * med) > 0
+    if int(inliers.sum()) < 3 or float(inliers.mean()) < 0.55 or float(same_sign.mean()) < 0.70 or mad > 0.042:
+        return 0.0
+    return float(np.median(arr[inliers]))
+
+
+def _attach_small_orphans(lines: list[list[int]], boxes: np.ndarray, y0p: np.ndarray, y1p: np.ndarray) -> list[list[int]]:
+    """Second assignment pass for detached superscripts ('10 mg/m 2', '37 ° C') and opening quotes ('“ Take')
+    that sorted above their host line's words and formed a 1-box orphan line."""
+    if len(lines) < 2:
+        return lines
+    hs = boxes[:, 3] - boxes[:, 1]
+    ws = boxes[:, 2] - boxes[:, 0]
+    merged: dict[int, int] = {}
+    for li, ln in enumerate(lines):
+        if len(ln) != 1:
+            continue
+        idx = ln[0]
+        h_s, w_s = hs[idx], ws[idx]
+        best_hj = -1
+        best_dist = np.inf
+        for hj, hln in enumerate(lines):
+            if hj == li or hj in merged:
+                continue
+            h_host = float(np.median(hs[hln]))
+            w_host_med = float(np.median(ws[hln]))
+            if h_s > 0.58 * h_host or w_s > 0.72 * h_host or w_s >= w_host_med or w_host_med < 0.85 * h_host:
+                continue
+            if len(hln) >= 2:
+                if float(hs[hln].max()) > 1.65 * max(float(hs[hln].min()), 1e-6):
+                    continue
+                if any(boxes[b, 0] < boxes[a, 2] - 0.2 * h_host for a, b in zip(hln, hln[1:])):
+                    continue
+            elif ws[hln[0]] < 1.2 * h_host:
+                continue
+            if any(min(boxes[w, 2], boxes[idx, 2]) - max(boxes[w, 0], boxes[idx, 0]) > 0.25 * w_s for w in hln):
+                continue
+            htop = float(np.median(y0p[hln]))
+            hbot = float(np.median(y1p[hln]))
+            ov = min(hbot, y1p[idx]) - max(htop, y0p[idx])
+            above = htop - y0p[idx]
+            cy_s = (y0p[idx] + y1p[idx]) / 2.0
+            if not (ov >= 0.15 * h_s and -0.15 * h_host <= above <= 0.45 * h_host and cy_s <= hbot):
+                continue
+            hx0, hx1 = boxes[hln, 0], boxes[hln, 2]
+            gaps = np.maximum(0.0, np.maximum(hx0 - boxes[idx, 2], boxes[idx, 0] - hx1))
+            min_gap = float(gaps.min())
+            if min_gap <= 0.70 * h_host and min_gap < best_dist:
+                best_dist = min_gap
+                best_hj = hj
+        if best_hj >= 0:
+            merged[li] = best_hj
+    if not merged:
+        return lines
+    out = [list(ln) for ln in lines]
+    for s_i, d_j in merged.items():
+        out[d_j].extend(out[s_i])
+        out[s_i] = []
+    kept = [sorted(ln, key=lambda j: boxes[j, 0]) for ln in out if ln]
+    order = np.argsort([np.median((y0p[ln] + y1p[ln]) / 2.0) for ln in kept], kind="stable")
+    return [kept[int(k)] for k in order]
+
+
+def _group_single_block(boxes: np.ndarray, split_gap: float | None = None) -> list[list[int]]:
     if len(boxes) == 0:
         return []
-    cy = (boxes[:, 1] + boxes[:, 3]) / 2
+    slope = estimate_line_slope(boxes)
+    cx = (boxes[:, 0] + boxes[:, 2]) / 2.0
+    cx_origin = float(np.median(cx))
+    shift = slope * (cx - cx_origin)
+    y0p = boxes[:, 1] - shift
+    y1p = boxes[:, 3] - shift
+    cyp = (y0p + y1p) / 2.0
     lines: list[list[int]] = []
     tops: list[float] = []
     bots: list[float] = []
-    for i in np.argsort(cy, kind="stable"):
+    for i in np.argsort(cyp, kind="stable"):
         k = -1
         if lines:
             t, b = np.asarray(tops), np.asarray(bots)
-            y0, y1 = boxes[i, 1], boxes[i, 3]
-            ok = (b >= y0) & (t <= cy[i]) & (cy[i] <= b) & (np.minimum(b, y1) - np.maximum(t, y0) >= 0.4 * (y1 - y0))
+            y0, y1 = y0p[i], y1p[i]
+            ok = (b >= y0) & (t <= cyp[i]) & (cyp[i] <= b) & (np.minimum(b, y1) - np.maximum(t, y0) >= 0.4 * (y1 - y0))
             hits = np.flatnonzero(ok)
             k = int(hits[-1]) if len(hits) else -1
         if k >= 0:
             lines[k].append(int(i))
-            bb = boxes[lines[k]]
-            tops[k], bots[k] = float(np.median(bb[:, 1])), float(np.median(bb[:, 3]))
+            tops[k] = float(np.median(y0p[lines[k]]))
+            bots[k] = float(np.median(y1p[lines[k]]))
         else:
             lines.append([int(i)])
-            tops.append(float(boxes[i, 1]))
-            bots.append(float(boxes[i, 3]))
-    order = np.argsort([np.median(boxes[ln][:, 1] + boxes[ln][:, 3]) / 2 for ln in lines], kind="stable")
-    out = [sorted(lines[k], key=lambda j: boxes[j, 0]) for k in order]
+            tops.append(float(y0p[i]))
+            bots.append(float(y1p[i]))
+    order = np.argsort([np.median((y0p[ln] + y1p[ln]) / 2.0) for ln in lines], kind="stable")
+    out = [sorted(lines[int(k)], key=lambda j: boxes[j, 0]) for k in order]
+    out = _attach_small_orphans(out, boxes, y0p, y1p)
     if split_gap is not None:
         out = [seg for ln in out for seg in split_segments(ln, boxes, split_gap)]
     return out
+
+
+def _detect_prose_columns(boxes: np.ndarray, min_rows: int = 4) -> list[tuple[float, float]]:
+    """Persistent vertical whitespace gutter separating multi-word prose columns (opt-in columns=True).
+    Receipt right-hand single-token price columns stay row-first (right multi-word share < 0.6)."""
+    if len(boxes) < min_rows * 2:
+        return []
+    x_min, x_max = float(boxes[:, 0].min()), float(boxes[:, 2].max())
+    W = x_max - x_min
+    h_med = float(np.median(boxes[:, 3] - boxes[:, 1]))
+    if W < 8.0 * max(h_med, 1e-6):
+        return []
+    xs = np.linspace(x_min + 0.22 * W, x_max - 0.22 * W, 200)
+    crossings = ((boxes[:, 0:1] < xs[None, :]) & (boxes[:, 2:3] > xs[None, :])).sum(axis=0)
+    empty = np.flatnonzero(crossings == 0)
+    if len(empty) == 0:
+        return []
+    runs = np.split(empty, np.where(np.diff(empty) > 1)[0] + 1)
+    best = max(runs, key=len)
+    g0, g1 = float(xs[best[0]]), float(xs[best[-1]])
+    if g1 - g0 < 1.5 * h_med:
+        return []
+    g_mid = (g0 + g1) / 2.0
+    left = boxes[:, 2] <= g_mid + 0.1 * (g1 - g0)
+    right = boxes[:, 0] >= g_mid - 0.1 * (g1 - g0)
+    if not left.any() or not right.any():
+        return []
+    left_lines = _group_single_block(boxes[left])
+    right_lines = _group_single_block(boxes[right])
+    if len(left_lines) < min_rows or len(right_lines) < min_rows:
+        return []
+    right_multi = sum(1 for ln in right_lines if len(ln) >= 2) / len(right_lines)
+    if right_multi < 0.6:
+        return []
+    return [(x_min - 1.0, g_mid), (g_mid, x_max + 1.0)]
+
+
+def group_lines(boxes: np.ndarray, split_gap: float | None = None, *, columns: bool = False) -> list[list[int]]:
+    """Group boxes into text lines, top to bottom, each line left to right. Returns lists of indices.
+
+    Projects vertical coordinates onto the dominant baseline slope when nearby word pairs consistently
+    support a tilted baseline (falling back to flat horizontal bands otherwise), then attaches tiny
+    detached superscripts or opening quotes with overlap evidence. Original boxes and indices are kept.
+
+    split_gap (off by default): split each line where the horizontal gap exceeds split_gap x line height.
+    columns (off by default): segment two-column prose along a persistent vertical whitespace gutter
+    (reading left column before right column) while keeping single-token receipt price columns row-first."""
+    boxes = np.asarray(boxes, float).reshape(-1, 4)
+    if len(boxes) == 0:
+        return []
+    if columns:
+        cols = _detect_prose_columns(boxes)
+        if cols:
+            cx = (boxes[:, 0] + boxes[:, 2]) / 2.0
+            used = np.zeros(len(boxes), dtype=bool)
+            out: list[list[int]] = []
+            for x0, x1 in cols:
+                sel = np.flatnonzero((~used) & (cx >= x0) & (cx < x1))
+                if len(sel):
+                    used[sel] = True
+                    out.extend([[int(sel[k]) for k in ln] for ln in _group_single_block(boxes[sel], split_gap)])
+            rem = np.flatnonzero(~used)
+            if len(rem):
+                out.extend([[int(rem[k]) for k in ln] for ln in _group_single_block(boxes[rem], split_gap)])
+            return out
+    return _group_single_block(boxes, split_gap=split_gap)
 
 
 def split_segments(line: list[int], boxes: np.ndarray, gap: float = SEGMENT_GAP) -> list[list[int]]:
@@ -115,9 +301,10 @@ def union(boxes: np.ndarray) -> list[float]:
     return [float(b[:, 0].min()), float(b[:, 1].min()), float(b[:, 2].max()), float(b[:, 3].max())]
 
 
-def page_text(texts: list[str], boxes: np.ndarray) -> str:
+def page_text(texts: list[str], boxes: np.ndarray, *, columns: bool = False) -> str:
     """Plain text in reading order: one text line per output line, items separated by a space."""
-    return "\n".join(" ".join(texts[i] for i in ln) for ln in group_lines(boxes))
+    return "\n".join(" ".join(texts[i] for i in ln) for ln in group_lines(boxes, columns=columns))
+
 
 
 # ---------------------------------------------------------------- numbers and units
