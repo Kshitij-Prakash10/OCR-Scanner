@@ -329,10 +329,15 @@ _NUMBER_WORDS = frozenset(("one", "two", "three", "four", "five", "six", "seven"
 _EDGE_PUNCT = "()[]{}:;,.\"'"
 
 
+_NORM_TRANS = str.maketrans({"\u03bc": "\u00b5", "\u2212": "\u2013", "\u2014": "\u2013"})
+_UPPER_DOSE_UNITS = frozenset(("MCG", "\u00b5G", "UG", "MG", "KG", "ML", "DL", "MMOL", "MIU", "IU", "MMHG", "BPM"))
+_TITLE_PREFIXES = frozenset(("dr", "mr", "mrs", "ms", "prof", "name", "initials", "patient"))
+
+
 def _parts(text: str) -> list[str]:
     """Whitespace-separated tokens without edge punctuation, compound units split at "/" (mmol/L)."""
     out = []
-    for chunk in (text or "").split():
+    for chunk in (text or "").translate(_NORM_TRANS).split():
         out.extend(p for p in chunk.strip(_EDGE_PUNCT).split("/") if p)
     return out
 
@@ -343,6 +348,23 @@ def _word_like(part: str) -> bool:
     to be a word; "Il", "Sl", "Bl", "Ill" (11, 51, 81, 111) have no vowel and stay misread numbers."""
     return (len(part) > 1 and part.isalpha() and part[0].isupper() and part[1:].islower()
             and any(ch in "aeiouy" for ch in part[1:]))
+
+
+def _contextual_upper_unit(parts: list[str], i: int) -> bool:
+    """An uppercase multi-letter dose unit ("Heparin IU", "METFORMIN MG") after a medicine or analyte word,
+    not line-initial ("IU Health partner clinic", "ML Sample") and not followed by a title-case proper noun."""
+    part = parts[i]
+    if i <= 0 or part not in _UPPER_DOSE_UNITS:
+        return False
+    if parts[i - 1].lower() in _TITLE_PREFIXES:
+        return False
+    if not any(len(p) >= 3 and p.isalpha() and p.lower() not in _TITLE_PREFIXES for p in parts[:i]):
+        return False
+    if i + 1 < len(parts):
+        nxt = parts[i + 1]
+        if _word_like(nxt) and nxt.lower() not in _UNIT_WORDS and nxt.lower() not in _TAKES_NUMBER:
+            return False
+    return True
 
 
 def _before_dose_unit(nxt: str | None) -> bool:
@@ -392,7 +414,8 @@ def has_number_or_unit(text: str) -> bool:
 
     A unit counts when it follows a number-like token or another unit that counts ("2.5 mg", "10 units",
     "1 tab od", "InSulin O Units", "S ML") or when it is spelt in its usual case ("Omeprazole mg",
-    "take two tabs nocte"). Unit-like words on their own do not count: "Dr L Example", "Mehta OD Clinic",
+    "take two tabs nocte") or as a contextual uppercase dose unit ("Heparin IU", "METFORMIN MG").
+    Unit-like words on their own do not count: "Dr L Example", "Mehta OD Clinic",
     "Test Result Units Reference range"."""
     text = text or ""
     if any(c.isdigit() for c in text) or "%" in text:
@@ -401,7 +424,7 @@ def has_number_or_unit(text: str) -> bool:
     parts = _parts(text)
     for i, part in enumerate(parts):
         is_unit = part.isalpha() and part.lower() in _UNIT_WORDS
-        if is_unit and (part in _USUAL_SPELLING or prev_counts):
+        if is_unit and (part in _USUAL_SPELLING or prev_counts or _contextual_upper_unit(parts, i)):
             return True
         prev_counts = _number_like_at(parts, i)
     return False
@@ -414,13 +437,14 @@ _FREQUENCY_WORDS = frozenset(("od", "bd", "tds", "qds", "prn", "nocte", "mane"))
 # ("5OO", which has_misread_number flags) count, as they did under the old whole-line rule, but a token of
 # look-alike letters or a number word alone ("O", "SOO", "two") is not a quantity ("InSulin O Units").
 _NUM = r"[0-9OoSZIlB|]+(?:[.,][0-9OoSZIlB|]+)*"
-_QUANTITY = re.compile(rf"{_NUM}(?:[-–]{_NUM})?")
-_QUANTITY_UNIT = re.compile(rf"({_NUM}(?:[-–]{_NUM})?)([^\W\d_]+)")  # "20mg", "2.5mL", "1-2tabs"
+_QUANTITY = re.compile(rf"{_NUM}(?:[-–\u2212\u2014]{_NUM})?")
+_QUANTITY_UNIT = re.compile(rf"({_NUM}(?:[-–\u2212\u2014]{_NUM})?)([^\W\d_]+)")  # "20mg", "2.5mL", "1-2tabs"
 _LIST_INDEX = re.compile(r"\(?\d{1,3}[.):]\)?")  # "1.", "2)", "(3)", "4:" at the start of a line
 
 
 def _is_quantity(part: str) -> bool:
-    return bool(_QUANTITY.fullmatch(part)) and any(c.isdigit() for c in part)
+    norm = (part or "").translate(_NORM_TRANS)
+    return bool(_QUANTITY.fullmatch(norm)) and any(c.isdigit() for c in norm)
 
 
 # Count units (how many tablets, capsules, drops, puffs). A number word ("one tablet", "two tabs", "half a
@@ -445,7 +469,7 @@ _COUNT_WORDS = _NUMBER_WORDS | {"a", "an"}
 # "G Sample", "Department of Mol Biology"). Right before a unit or frequency word that counts they are
 # units too ("Paracetamol g prn", "Insulin units bd").
 _AMBIGUOUS_UNITS = frozenset(("g", "l", "mol", "iu", "unit", "units"))
-_DIGITS = re.compile(r"\d+(?:[.,]\d+)*(?:[-\u2013]\d+(?:[.,]\d+)*)?")  # a value written in digits only
+_DIGITS = re.compile(r"\d+(?:[.,]\d+)*(?:[-\u2013\u2212\u2014]\d+(?:[.,]\d+)*)?")  # a value written in digits only
 # Words that take the number before them, so that number is not the value of a unit written before it
 # ("Omeprazole mg 7 days", "Omeprazole mg x 2 weeks").
 _TAKES_NUMBER = frozenset(("day", "days", "week", "weeks", "wk", "wks", "month", "months", "year", "years",
@@ -479,7 +503,8 @@ def units_without_quantity(text: str) -> list[str]:
     counted = [False] * len(parts)
     prev_counts = False  # the previous token is number-like, so a unit after it counts
     for i, part in enumerate(parts):
-        counted[i] = part.isalpha() and part.lower() in _UNIT_WORDS and (part in _USUAL_SPELLING or prev_counts)
+        counted[i] = (part.isalpha() and part.lower() in _UNIT_WORDS
+                      and (part in _USUAL_SPELLING or prev_counts or _contextual_upper_unit(parts, i)))
         prev_counts = _number_like_at(parts, i) or _is_quantity(part)
     for i in range(len(parts) - 2, -1, -1):
         if not counted[i] and counted[i + 1] and parts[i].lower() in _AMBIGUOUS_UNITS and not _word_like(parts[i]):
@@ -550,18 +575,43 @@ _DOSE_UNITS = frozenset(("mcg", "µg", "ug", "mg", "g", "kg", "ml", "l", "dl", "
 
 # Split only whole dose tokens. A unit suffix inside an identifier is not a separate unit.
 _JOINED_DOSE = re.compile(rf"({_NUM})((?i:{'|'.join(sorted(_UNIT_WORDS, key=len, reverse=True))}))")
+_BAD_UNITS_PAT = "|".join(re.escape(u) for u in sorted(_MISREAD_UNITS, key=len, reverse=True))
+_JOINED_BAD = re.compile(rf"({_NUM})({_BAD_UNITS_PAT}|q)")
+
+
+def _letter_quantity_ok(quantity: str, *, allow_so_dose: bool) -> bool:
+    """Positive OCR evidence for a letter-only quantity attached to a unit ("SOOmy", "Z.Smy", "SOmcq",
+    "ZOrng", "lOmI"), rejecting word-shaped prefixes ("Somy", "Bomy", "Sosmy") and single letters ("Blog")."""
+    if _word_like(quantity):
+        return False
+    if quantity.lower() in _NOT_A_NUMBER and not (allow_so_dose and quantity == "SO"):
+        return False
+    return len(quantity) >= 2 and (any(c in ".," for c in quantity) or any(c.isupper() for c in quantity) or "|" in quantity)
 
 
 def _misread_parts(text: str) -> list[str]:
+    raw = _parts(text)
     parts = []
-    for token in _parts(text):
+    for idx, token in enumerate(raw):
+        bad = _JOINED_BAD.fullmatch(token)
+        if bad:
+            quantity, unit = bad.groups()
+            if unit == "q":
+                if any(c.isdigit() for c in quantity) and idx + 1 < len(raw) and raw[idx + 1].lower() in ("dl", "l"):
+                    parts.extend((quantity, unit))
+                    continue
+            elif any(c.isdigit() for c in quantity) or _letter_quantity_ok(quantity, allow_so_dose=True):
+                parts.extend((quantity, unit))
+                continue
         match = _JOINED_DOSE.fullmatch(token)
         if match:
             quantity, unit = match.groups()
             # All-letter words can end in a short unit ("Blog"). Require stronger evidence
             # than a single letter unless the amount has a digit or decimal separator.
             if (any(c.isdigit() or c in ".," for c in quantity)
-                    or (len(unit) > 1 and (unit.islower() or unit in _USUAL_SPELLING))):
+                    or (len(unit) > 1
+                        and (unit.islower() or unit in _USUAL_SPELLING or unit in _UPPER_DOSE_UNITS)
+                        and _letter_quantity_ok(quantity, allow_so_dose=(unit.lower() in _DOSE_UNITS)))):
                 parts.extend((quantity, unit))
                 continue
         parts.append(token)
@@ -590,7 +640,7 @@ def has_misread_unit(text: str) -> bool:
     """True when a number with real digits stands right before a misread unit: "Levothyroxine 50 mcq OD",
     "Lactulose 10 mI bd", "Haemoglobin 11.8 q/dL" (q for g before /dL or /L). Used with the misread-digit
     check (FLAG_MISREAD_DIGITS), like has_misread_number."""
-    parts = _parts(text)
+    parts = _misread_parts(text)
     for i in range(len(parts) - 1):
         a, b = parts[i], parts[i + 1]
         if not _is_quantity(a) or (b == "my" and re.fullmatch(r"(?:19|20)\d\d", a)):
@@ -600,6 +650,63 @@ def has_misread_unit(text: str) -> bool:
         if b == "q" and i + 2 < len(parts) and parts[i + 2].lower() in ("dl", "l"):
             return True
     return False
+
+
+_NUM_TOKEN_STRIP = "()[]{}:;,\"'"
+_ATTACHED_UNIT_SPLIT = re.compile(rf"^([+-]?\d+(?:[.,:/\u2013-]\d+)*)(?:[a-zA-Z\u00b5%]+)$")
+
+
+def numeric_tokens(text: str) -> list[str]:
+    """Digit-bearing value tokens with decimal, sign and range punctuation preserved ('2.5' != '25')."""
+    out: list[str] = []
+    for raw in (text or "").translate(_NORM_TRANS).split():
+        tok = raw.strip(_NUM_TOKEN_STRIP)
+        if tok.endswith(".") and not tok[:-1].endswith("."):
+            tok = tok[:-1]
+        if not any(ch.isdigit() for ch in tok):
+            continue
+        m = _ATTACHED_UNIT_SPLIT.fullmatch(tok)
+        out.append(m.group(1) if m else tok)
+    return out
+
+
+def numbers_disagree(first_text: str, second_text: str) -> bool:
+    """True when two competing readings contain different digit-bearing value sequences."""
+    a, b = numeric_tokens(first_text), numeric_tokens(second_text)
+    return (bool(a) or bool(b)) and a != b
+
+
+# Calibrated per-word printed digit threshold (E-03): flags printed lines where a digit-bearing CRNN word
+# falls below 0.60 even when surrounding confident words pull line_confidence above LOW_CONFIDENCE (e.g.
+# "Net Arnt & GET6% : 1910" with "1910" at 0.43 and line mean 0.586), while keeping clean decimal prices
+# such as bundled printed_receipt.png ("12.50" at 0.6637) quiet.
+MIN_NUMBER_CONFIDENCE = 0.60
+
+
+def printed_min_number_confidence(ln: dict, words: list[dict] | None = None) -> float | None:
+    """Minimum word confidence among digit-bearing words produced by the printed reader, or None.
+
+    Never associates printed word confidences with a chosen handwriting reading (script == "handwritten")."""
+    if ln.get("script") == "handwritten":
+        return None
+    if "min_number_confidence" in ln:
+        val = ln.get("min_number_confidence")
+        return float(val) if val is not None else None
+    ln_words = ln.get("words")
+    if not ln_words:
+        return None
+    confs: list[float] = []
+    for item in ln_words:
+        if isinstance(item, dict):
+            w = item
+        elif words is not None and isinstance(item, (int, range)) and 0 <= int(item) < len(words):
+            w = words[int(item)]
+        else:
+            continue
+        if any(ch.isdigit() for ch in (w.get("text") or "")):
+            if "confidence" in w and w["confidence"] is not None:
+                confs.append(float(w["confidence"]))
+    return min(confs) if confs else None
 
 
 READINGS = ("text", "handwriting_text", "printed_text")  # the shown reading first, then the other ones
@@ -612,7 +719,44 @@ READINGS = ("text", "handwriting_text", "printed_text")  # the shown reading fir
 FLAG_MISREAD_DIGITS = True
 
 
-def line_confirm_numbers(ln: dict, *, script_known: bool | None = None, flag_misread_digits: bool = False) -> bool:
+def line_confirm_reasons(ln: dict, *, words: list[dict] | None = None, script_known: bool | None = None,
+                         flag_misread_digits: bool = False,
+                         min_number_confidence_threshold: float | None = MIN_NUMBER_CONFIDENCE) -> list[str]:
+    """Structured review reasons explaining why a line's numbers require human confirmation."""
+    readings = [ln.get(k) or "" for k in READINGS]
+    if script_known is None:
+        script_known = "script" in ln
+    routed = "handwriting_text" in ln or ln.get("script") == "handwritten"
+    reasons: list[str] = []
+    if not script_known and any(has_number_or_unit(t) for t in readings):
+        reasons.append("script_unknown")
+    elif routed and any(has_number_or_unit(t) for t in readings):
+        if has_number_or_unit(readings[0]) or has_number_or_unit(readings[1]):
+            reasons.append("routed_handwriting")
+        else:
+            reasons.append("discarded_printed_only")
+    if "handwriting_text" in ln:
+        p_txt = ln.get("printed_text") if ln.get("script") == "handwritten" else ln.get("text")
+        if numbers_disagree(p_txt or "", ln.get("handwriting_text") or ""):
+            reasons.append("numbers_disagree")
+    if number_lost(readings[0]):
+        reasons.append("number_lost")
+    if script_known and not routed and ln.get("script", "printed") == "printed":
+        min_nc = printed_min_number_confidence(ln, words=words)
+        if (min_nc is not None and min_number_confidence_threshold is not None
+                and min_nc < min_number_confidence_threshold):
+            reasons.append("low_number_confidence")
+    if flag_misread_digits:
+        if any(has_misread_number(t) for t in readings):
+            reasons.append("misread_number")
+        if any(has_misread_unit(t) for t in readings):
+            reasons.append("misread_unit")
+    return reasons
+
+
+def line_confirm_numbers(ln: dict, *, script_known: bool | None = None, flag_misread_digits: bool = False,
+                         words: list[dict] | None = None,
+                         min_number_confidence_threshold: float | None = MIN_NUMBER_CONFIDENCE) -> bool:
     """Must a person check this line's numbers against the page, whatever its confidence? (the
     confirm_numbers flag of one line; ocr_scanner.scanner.confirm_numbers is this function, torch-free here)
 
@@ -625,18 +769,18 @@ def line_confirm_numbers(ln: dict, *, script_known: bool | None = None, flag_mis
         when the line has a "script") and the text holds a number or unit, since it may be handwriting;
       - the shown text has a unit without its own number (number_lost: "Omeprazole mg", "1. Omeprazole mg",
         "Amlodipine 5 mg and Omeprazole mg");
+      - a confirmed printed line has a digit-bearing word whose printed word confidence falls below
+        min_number_confidence_threshold (MIN_NUMBER_CONFIDENCE);
       - flag_misread_digits is on and any reading has letters that look like misread digits before a unit
         ("Metformin SOO my", has_misread_number) or digits before a misread unit ("50 mcq",
         has_misread_unit). The keyword defaults to False here; the shipped pipelines pass
         FLAG_MISREAD_DIGITS (on).
-    A printed line with its numbers in place ("1. Omeprazole 20 mg") is not flagged here; it gets the
-    quieter has_numbers flag."""
-    readings = [ln.get(k) or "" for k in READINGS]
-    if script_known is None:
-        script_known = "script" in ln
-    routed = "handwriting_text" in ln or ln.get("script") == "handwritten"
-    if (not script_known or routed) and any(has_number_or_unit(t) for t in readings):
-        return True
-    if number_lost(readings[0]):
-        return True
-    return bool(flag_misread_digits) and any(has_misread_number(t) or has_misread_unit(t) for t in readings)
+    A confident printed line with its numbers in place ("1. Omeprazole 20 mg") is not flagged here; it gets
+    the quieter has_numbers flag."""
+    return bool(line_confirm_reasons(
+        ln,
+        words=words,
+        script_known=script_known,
+        flag_misread_digits=flag_misread_digits,
+        min_number_confidence_threshold=min_number_confidence_threshold,
+    ))
