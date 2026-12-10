@@ -226,14 +226,18 @@ def pipeline_info() -> dict:
 
 def _load_v2() -> Any:
     from ocr_scanner.scanner import Scanner  # imports torch, docTR and transformers: slow, so only here
-    return Scanner(deskew=False, page_scanner=True)
+    scanner = Scanner(deskew=False, page_scanner=True)
+    scanner.ocr.use_scanner = False
+    return scanner
 
 
 def _load_v1() -> Any:
     from ocr_scanner.pipeline import OcrPipeline  # imports torch and docTR: slow, so only here
     names = model_names()
     weights = "finetuned" if "finetuned" in names.values() else "pretrained"
-    return OcrPipeline.load(weights, use_scanner=True)
+    pipe = OcrPipeline.load(weights, use_scanner=True)
+    pipe.use_scanner = False
+    return pipe
 
 
 def get_pipeline() -> Any:
@@ -271,8 +275,8 @@ def read_page(image: Image.Image, use_scanner: bool = False, deskew: bool = Fals
 
     Returns the pipeline's result plus "pipeline" ("v2" or "v1") and, under "preprocessing",
     "deskew_requested" and "deskew_applied". The per-request settings live on the shared model object,
-    so they are set while the lock is held and put back to off before it is released. The work itself
-    (loading included) runs on `_worker`, the one model thread; the caller waits for it."""
+    so they are saved before the run and restored in a finally block before the lock is released. The work
+    itself (loading included) runs on `_worker`, the one model thread; the caller waits for it."""
     if not _lock.acquire(timeout=LOCK_WAIT):
         raise OcrBusy("Other pages are still being read. Try again in a moment.")
     try:
@@ -286,16 +290,18 @@ def _read_page_locked(image: Image.Image, use_scanner: bool, deskew: bool) -> di
     pipe = get_pipeline()
     v2 = is_v2(pipe)
     printed = pipe.ocr if v2 else pipe  # the object that holds use_scanner
-    printed.use_scanner = bool(use_scanner)
-    if v2:
-        pipe.do_deskew = bool(deskew)
+    old_scanner = printed.use_scanner
+    old_deskew = pipe.do_deskew if v2 else None
     try:
+        printed.use_scanner = bool(use_scanner)
+        if v2:
+            pipe.do_deskew = bool(deskew)
         from ocr_scanner.page.convert import to_rgb8  # transparent areas -> white, 16-bit grey -> 8 bits
         res = dict(pipe.run(to_rgb8(image)))
     finally:
-        printed.use_scanner = False
+        printed.use_scanner = old_scanner
         if v2:
-            pipe.do_deskew = False
+            pipe.do_deskew = old_deskew
     pre = dict(res.get("preprocessing") or {})
     pre["deskew_requested"] = bool(deskew)
     # applied: the page was actually straightened (v2 ran deskew and it turned the page by a non-zero angle)
@@ -426,10 +432,36 @@ def _read_upload():
                   for w in res["words"]],
         "page": {"width": res["page"]["width"], "height": res["page"]["height"]},
         "seconds": res["seconds"],
-        "models": res.get("models"),
+        "models": _public_models(res.get("models")),
         "pipeline": res["pipeline"],
         "preprocessing": _preprocessing(res["preprocessing"]),
     })
+
+
+def _public_models(models: Any) -> Any:
+    """Replace local absolute filesystem paths in public model descriptors with stable display identifiers."""
+    if not isinstance(models, dict):
+        return models
+    out = dict(models)
+    hw = out.get("handwriting")
+    if isinstance(hw, str) and os.path.isabs(hw):
+        base = os.path.basename(os.path.normpath(hw))
+        out["handwriting"] = f"local:{base}" if base else "local"
+    return out
+
+
+_LINE_EXTRA_KEYS = (
+    "script_known",
+    "min_number_confidence",
+    "confirm_reasons",
+    "numbers_disagree",
+    "handwriting_text",
+    "handwriting_confidence",
+    "printed_text",
+    "printed_confidence",
+    "handwriting_rejected",
+    "input_quad",
+)
 
 
 def _line(ln: dict, *, flag_misread_digits: bool | None = None) -> dict:
@@ -448,10 +480,16 @@ def _line(ln: dict, *, flag_misread_digits: bool | None = None) -> dict:
         from ocr_scanner import common  # read at call time: the one switch, ocr_scanner.common.FLAG_MISREAD_DIGITS
         flag = common.FLAG_MISREAD_DIGITS if flag_misread_digits is None else flag_misread_digits
         confirm = line_confirm_numbers(ln, script_known=False, flag_misread_digits=flag)
-    return {"text": ln["text"], "box": ln["box"], "confidence": conf,
-            "low_confidence": bool(conf < LOW_CONFIDENCE) if low is None else bool(low),
-            "confirm_numbers": confirm,
-            "script": ln.get("script") or "printed", "has_numbers": numbers}
+    out = {"text": ln["text"], "box": ln["box"], "confidence": conf,
+           "low_confidence": bool(conf < LOW_CONFIDENCE) if low is None else bool(low),
+           "confirm_numbers": confirm,
+           "script": ln.get("script") or "printed",
+           "script_known": bool(ln["script_known"]) if "script_known" in ln else ("script" in ln),
+           "has_numbers": numbers}
+    for key in _LINE_EXTRA_KEYS:
+        if key != "script_known" and key in ln:
+            out[key] = ln[key]
+    return out
 
 
 def _preprocessing(pre: dict) -> dict:

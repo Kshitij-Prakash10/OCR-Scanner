@@ -267,7 +267,8 @@ def test_response_shape_and_scanner_flag(client, monkeypatch):
     assert body["text"] == "Total 9.00"
     # the three keys of the first version, plus the flags (v1 defaults: nothing flagged, all printed)
     assert body["lines"] == [{"text": "Total 9.00", "box": [1.0, 2.0, 60.0, 12.0], "confidence": 0.8,
-                              "low_confidence": False, "confirm_numbers": True, "script": "printed", "has_numbers": True}]
+                              "low_confidence": False, "confirm_numbers": True, "script": "printed",
+                              "script_known": False, "has_numbers": True}]
     assert body["words"][0] == {"text": "Total", "confidence": 0.9, "box": [1.0, 2.0, 30.0, 12.0], "line": 0}
     assert body["page"] == {"width": 120, "height": 90}
     assert body["seconds"] == 0.01
@@ -333,7 +334,7 @@ def test_end_to_end_on_a_generated_page(client):
         assert 0.0 <= w["confidence"] <= 1.0 and len(w["box"]) == 4
         assert 0 <= w["line"] < len(body["lines"])
     for ln in body["lines"]:
-        assert set(ln) == {"text", "box", "confidence", "low_confidence", "confirm_numbers", "script", "has_numbers"}
+        assert {"text", "box", "confidence", "low_confidence", "confirm_numbers", "script", "script_known", "has_numbers"} <= set(ln)
     assert body["seconds"] > 0
     assert client.get("/api/ocr/status").get_json()["loaded"] is True
 
@@ -406,11 +407,13 @@ def test_v2_flags_and_preprocessing_reach_the_response(client, monkeypatch):
     assert body["text"] == "Total 9.00\nAmoxicillin 25 mg\nsee overleaf"
     assert body["lines"] == [
         {"text": "Total 9.00", "box": [1.0, 2.0, 60.0, 12.0], "confidence": 0.8,
-         "low_confidence": False, "confirm_numbers": True, "script": "printed", "has_numbers": True},
+         "low_confidence": False, "confirm_numbers": True, "script": "printed", "script_known": True, "has_numbers": True},
         {"text": "Amoxicillin 25 mg", "box": [1.0, 20.0, 70.0, 34.0], "confidence": 0.97,
-         "low_confidence": False, "confirm_numbers": True, "script": "handwritten", "has_numbers": True},  # sure of itself, still flagged
+         "low_confidence": False, "confirm_numbers": True, "script": "handwritten", "script_known": True, "has_numbers": True,
+         "handwriting_text": "Amoxicillin 25 mg", "handwriting_confidence": 0.97,
+         "printed_text": "Amoxicilin Z5 mq", "printed_confidence": 0.41},
         {"text": "see overleaf", "box": [1.0, 40.0, 50.0, 52.0], "confidence": 0.31,
-         "low_confidence": True, "confirm_numbers": False, "script": "handwritten", "has_numbers": False}]
+         "low_confidence": True, "confirm_numbers": False, "script": "handwritten", "script_known": True, "has_numbers": False}]
     assert body["preprocessing"] == {"quarter_turns": 3, "orientation_confidence": 0.9876, "deskew_degrees": 0.0,
                                      "flip_check": {"margin": 0.31, "crops": 2, "flipped": False},
                                      "deskew_requested": False, "deskew_applied": False}
@@ -442,8 +445,8 @@ def test_deskew_and_scanner_flags_are_per_request_with_v2(client, monkeypatch):
     assert fake.calls[-1]["deskew"] is True and fake.calls[-1]["use_scanner"] is True
     assert body["preprocessing"]["deskew_degrees"] == 1.25
     assert body["preprocessing"]["deskew_requested"] is True and body["preprocessing"]["deskew_applied"] is True
-    # nothing is left switched on in the shared object once the request is over
-    assert fake.do_deskew is False and fake.ocr.use_scanner is False
+    # original attributes on an external instance are restored once the request is over
+    assert fake.do_deskew is False and fake.ocr.use_scanner is True
     body = post(client, png_bytes()).get_json()  # the next request, without flags
     assert fake.calls[-1]["deskew"] is False and fake.calls[-1]["use_scanner"] is False
     assert body["preprocessing"]["deskew_degrees"] == 0.0 and body["preprocessing"]["deskew_applied"] is False
@@ -459,7 +462,7 @@ def test_flags_do_not_leak_when_reading_fails(client, monkeypatch):
     fake = Broken()
     monkeypatch.setattr(api, "_pipeline", fake)
     assert post(client, png_bytes(), deskew="1", scanner="1").status_code == 500
-    assert fake.do_deskew is False and fake.ocr.use_scanner is False
+    assert fake.do_deskew is False and fake.ocr.use_scanner is True
 
 
 def test_deskew_with_v1_is_accepted_and_reported_as_not_applied(client, monkeypatch):
@@ -811,7 +814,7 @@ def test_the_app_request_runs_without_the_page_scanner_stage(client, monkeypatch
     monkeypatch.setattr(api, "_load_v2", lambda: s)
     assert post(client, _upload(Image.new("RGB", (240, 140), "white"))).status_code == 200
     assert s.ocr.seen[-1]["use_scanner"] is False
-    assert s.ocr.use_scanner is False and s.do_deskew is False  # put back after the request
+    assert s.ocr.use_scanner is True and s.do_deskew is False  # original attributes restored after the request
 
 
 # ---------------------------------------------------------------- after the second review
