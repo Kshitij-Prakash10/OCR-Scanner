@@ -34,7 +34,9 @@ def test_upright_undoes_counter_clockwise_turns(k):
 def test_letterbox_is_square_and_keeps_content_centred():
     out = O.letterbox(np.full((100, 300, 3), 200, np.uint8), size=64)
     assert out.shape == (64, 64, 3)
-    assert out[32, 32].tolist() == [200, 200, 200] and out[0, 32].tolist() == [0, 0, 0]
+    assert out[32, 32].tolist() == [200, 200, 200] and out[0, 32].tolist() == [200, 200, 200]
+    out_blk = O.letterbox(np.full((100, 300, 3), 200, np.uint8), size=64, fill=0)
+    assert out_blk[32, 32].tolist() == [200, 200, 200] and out_blk[0, 32].tolist() == [0, 0, 0]
 
 
 def test_logits_k_maps_doctr_classes_to_quarter_turns():

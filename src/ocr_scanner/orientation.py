@@ -41,14 +41,37 @@ def load_orient(ckpt: str | None = ORIENT_CKPT):
     return model.eval()
 
 
-def letterbox(img: np.ndarray, size: int = SIZE) -> np.ndarray:
-    """Resize keeping the aspect ratio and pad symmetrically with black to size x size."""
+def border_color(img: np.ndarray) -> np.ndarray:
+    """Median RGB colour along the 1-pixel outer border of img."""
+    ring = np.concatenate([img[0, :], img[-1, :], img[:, 0], img[:, -1]], axis=0)
+    return np.median(ring, axis=0).astype(np.uint8)
+
+
+def is_blank(img: np.ndarray) -> bool:
+    """True when an image has effectively no ink/contrast, so there is no evidence for a rotation."""
+    if img is None or img.size == 0:
+        return True
+    g = img.mean(2) if img.ndim == 3 else img.astype(np.float32)
+    hi = float(np.percentile(g, 99.5))
+    lo = float(np.percentile(g, 0.5))
+    return (hi - lo) < 12.0
+
+
+def letterbox(img: np.ndarray, size: int = SIZE, fill: str | int | tuple[int, int, int] = "border") -> np.ndarray:
+    """Resize keeping the aspect ratio and pad symmetrically to size x size.
+
+    fill="border" (default) pads with the image's border-median colour so narrow white strips are not
+    framed in black; pass fill=0 for black padding."""
     h, w = img.shape[:2]
     if w <= 0 or h <= 0:
         raise ValueError("image width and height must be positive")
     s = size / max(h, w)
     nh, nw = max(1, int(round(h * s))), max(1, int(round(w * s)))
-    out = np.zeros((size, size, 3), np.uint8)
+    if fill == "border":
+        out = np.empty((size, size, 3), np.uint8)
+        out[:] = border_color(img)
+    else:
+        out = np.full((size, size, 3), fill, np.uint8)
     oy, ox = (size - nh) // 2, (size - nw) // 2
     out[oy:oy + nh, ox:ox + nw] = cv2.resize(img, (nw, nh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR)
     return out
@@ -70,9 +93,41 @@ def logits_k(model, x: torch.Tensor) -> torch.Tensor:
 @torch.no_grad()
 def predict_k(model, img: np.ndarray) -> tuple[int, float]:
     """(k, confidence): the page was turned k quarter-turns counter-clockwise from upright."""
+    if is_blank(img):
+        return 0, 1.0
     p = torch.softmax(logits_k(model, to_tensor([letterbox(img)])), 1)[0]
     k = int(p.argmax())
     return k, float(p[k])
+
+
+def _sample_read_score(ocr_pipe, img: np.ndarray) -> tuple[float, int]:
+    boxes, _ = ocr_pipe.detect(img)
+    if not len(boxes):
+        return 0.0, 0
+    area = (boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])
+    sel = boxes[np.argsort(-area)[:FLIP_WORDS]]
+    rec = ocr_pipe.recognise(img, sel)
+    if not rec:
+        return 0.0, 0
+    return float(np.mean([c for _, c in rec])), len(rec)
+
+
+def verify_turn(ocr_pipe, img: np.ndarray, k: int, margin: float = 0.02) -> tuple[bool, dict]:
+    """Verify a proposed nonzero quarter-turn k on uncertain/sparse inputs by comparing bounded OCR
+    recognition confidence on original (k=0) vs candidate upright(img, k)."""
+    if not (k % 4):
+        return False, {"candidate_k": 0, "accepted": False}
+    s0, n0 = _sample_read_score(ocr_pipe, img)
+    sk, nk = _sample_read_score(ocr_pipe, upright(img, k))
+    accept = bool(nk > 0 and (n0 == 0 or sk > s0 + margin))
+    return accept, {
+        "candidate_k": int(k),
+        "score_0": round(s0, 4),
+        "crops_0": int(n0),
+        "score_k": round(sk, 4),
+        "crops_k": int(nk),
+        "accepted": accept,
+    }
 
 
 def upright(img: np.ndarray, k: int) -> np.ndarray:
